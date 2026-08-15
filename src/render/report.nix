@@ -7,6 +7,89 @@
 let
   mergeOptions = base: overrides: base // (if builtins.isAttrs overrides then overrides else { });
 
+  boundedInt =
+    minimum: maximum: fallback: value:
+    internal.max minimum (internal.min maximum (internal.safeInt fallback value));
+
+  normalizeOptions =
+    base: overrides:
+    let
+      raw = mergeOptions base overrides;
+    in
+    {
+      mode =
+        let
+          value = internal.safeString base.mode (raw.mode or base.mode);
+        in
+        if
+          builtins.elem value [
+            "graphical"
+            "narrated"
+            "compact"
+          ]
+        then
+          value
+        else
+          base.mode;
+      charset =
+        if internal.safeString base.charset (raw.charset or base.charset) == "ascii" then
+          "ascii"
+        else
+          "unicode";
+      snippets = internal.safeBool base.snippets (raw.snippets or base.snippets);
+      contextLines = boundedInt 0 100 base.contextLines (raw.contextLines or base.contextLines);
+      tabWidth = boundedInt 1 16 base.tabWidth (raw.tabWidth or base.tabWidth);
+      maxDiagnostics = boundedInt 1 1000 base.maxDiagnostics (raw.maxDiagnostics or base.maxDiagnostics);
+      maxRelatedDepth = boundedInt 0 100 base.maxRelatedDepth (
+        raw.maxRelatedDepth or base.maxRelatedDepth
+      );
+      maxLabelsPerDiagnostic = boundedInt 0 1000 base.maxLabelsPerDiagnostic (
+        raw.maxLabelsPerDiagnostic or base.maxLabelsPerDiagnostic
+      );
+      maxRelationsPerDiagnostic = boundedInt 0 1000 base.maxRelationsPerDiagnostic (
+        raw.maxRelationsPerDiagnostic or base.maxRelationsPerDiagnostic
+      );
+      maxNotesPerDiagnostic = boundedInt 0 1000 base.maxNotesPerDiagnostic (
+        raw.maxNotesPerDiagnostic or base.maxNotesPerDiagnostic
+      );
+      maxHelpPerDiagnostic = boundedInt 0 1000 base.maxHelpPerDiagnostic (
+        raw.maxHelpPerDiagnostic or base.maxHelpPerDiagnostic
+      );
+      maxSuggestionsPerDiagnostic = boundedInt 0 1000 base.maxSuggestionsPerDiagnostic (
+        raw.maxSuggestionsPerDiagnostic or base.maxSuggestionsPerDiagnostic
+      );
+      maxContextsPerDiagnostic = boundedInt 0 1000 base.maxContextsPerDiagnostic (
+        raw.maxContextsPerDiagnostic or base.maxContextsPerDiagnostic
+      );
+      maxSourceLines = boundedInt 1 1000 base.maxSourceLines (raw.maxSourceLines or base.maxSourceLines);
+      maxLineBytes = boundedInt 16 16384 base.maxLineBytes (raw.maxLineBytes or base.maxLineBytes);
+      maxUnderline = boundedInt 1 1000 base.maxUnderline (raw.maxUnderline or base.maxUnderline);
+      emitWarnings = internal.safeBool base.emitWarnings (raw.emitWarnings or base.emitWarnings);
+      emitAdvice = internal.safeBool base.emitAdvice (raw.emitAdvice or base.emitAdvice);
+      throwStyle = internal.safeBool base.throwStyle (raw.throwStyle or base.throwStyle);
+    }
+    // (
+      if raw ? rootIds && builtins.isList raw.rootIds then
+        { rootIds = internal.stringsOnly raw.rootIds; }
+      else
+        { }
+    );
+
+  bound =
+    limit: values:
+    let
+      list = if builtins.isList values then values else [ ];
+      selected = internal.take limit list;
+    in
+    {
+      inherit selected;
+      omitted = builtins.length list - builtins.length selected;
+    };
+
+  omission =
+    noun: count:
+    if count == 0 then [ ] else [ "  = note: ${toString count} additional ${noun} omitted" ];
+
   headline =
     options: topLevel: diagnostic:
     let
@@ -56,6 +139,7 @@ let
         nextVisited = visited // {
           "${id}" = true;
         };
+        boundedLabels = bound options.maxLabelsPerDiagnostic (diagnostic.labels or [ ]);
         labels = builtins.map (
           value:
           let
@@ -67,12 +151,16 @@ let
             );
           in
           if attempted.success then attempted.value else "  --> <source>\n     = label rendering unavailable"
-        ) (diagnostic.labels or [ ]);
-        notes = builtins.map (renderText "note") (diagnostic.notes or [ ]);
-        help = builtins.map (renderText "help") (diagnostic.help or [ ]);
+        ) boundedLabels.selected;
+        boundedNotes = bound options.maxNotesPerDiagnostic (diagnostic.notes or [ ]);
+        notes = builtins.map (renderText "note") boundedNotes.selected;
+        boundedHelp = bound options.maxHelpPerDiagnostic (diagnostic.help or [ ]);
+        help = builtins.map (renderText "help") boundedHelp.selected;
         safeUrl = internal.safeString null (diagnostic.url or null);
         url = if safeUrl == null then [ ] else [ "  = more information: ${safeUrl}" ];
-        suggestions = builtins.map renderSuggestion (diagnostic.suggestions or [ ]);
+        boundedSuggestions = bound options.maxSuggestionsPerDiagnostic (diagnostic.suggestions or [ ]);
+        suggestions = builtins.map renderSuggestion boundedSuggestions.selected;
+        boundedContexts = bound options.maxContextsPerDiagnostic (diagnostic.context or [ ]);
         contexts = internal.concatMap (
           value:
           let
@@ -81,7 +169,10 @@ let
             message = if direct != null then direct else nested;
           in
           if message == null then [ ] else [ "  = context: ${message}" ]
-        ) (diagnostic.context or [ ]);
+        ) boundedContexts.selected;
+        boundedCauses = bound options.maxRelationsPerDiagnostic (diagnostic.causes or [ ]);
+        remainingRelations = options.maxRelationsPerDiagnostic - builtins.length boundedCauses.selected;
+        boundedRelated = bound remainingRelations (diagnostic.related or [ ]);
         causes = builtins.map (
           cause:
           "caused by:\n"
@@ -91,7 +182,7 @@ let
             depth = depth + 1;
             visited = nextVisited;
           })
-        ) (diagnostic.causes or [ ]);
+        ) boundedCauses.selected;
         related = builtins.map (
           item:
           "related:\n"
@@ -101,18 +192,25 @@ let
             depth = depth + 1;
             visited = nextVisited;
           })
-        ) (diagnostic.related or [ ]);
+        ) boundedRelated.selected;
+        omittedRelations = boundedCauses.omitted + boundedRelated.omitted;
       in
       builtins.concatStringsSep "\n" (
         [ (headline options topLevel diagnostic) ]
         ++ labels
+        ++ omission "labels" boundedLabels.omitted
         ++ contexts
+        ++ omission "context entries" boundedContexts.omitted
         ++ notes
+        ++ omission "notes" boundedNotes.omitted
         ++ help
+        ++ omission "help entries" boundedHelp.omitted
         ++ url
         ++ suggestions
+        ++ omission "suggestions" boundedSuggestions.omitted
         ++ causes
         ++ related
+        ++ omission "relations" omittedRelations
       );
 
   selectRootIds = options: report: options.rootIds or report.roots;
@@ -121,7 +219,7 @@ let
     profile: overrides: value:
     let
       report = reportLib.normalize value;
-      options = mergeOptions profile overrides;
+      options = normalizeOptions profile overrides;
       requested = selectRootIds options report;
       selected = internal.take options.maxDiagnostics requested;
       rendered = builtins.genList (

@@ -284,6 +284,70 @@ let
     )
   ];
 
+  windowSource = d.source.inline {
+    name = "window.txt";
+    content = builtins.concatStringsSep "\n" (
+      builtins.genList (index: "line ${toString (index + 1)}") 20
+    );
+  };
+  windowReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.window";
+        message = "window clipping";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = windowSource;
+          span = d.span.point {
+            line = 10;
+            column = 1;
+          };
+          message = "target";
+        }
+      )
+    )
+  ];
+  tightWindowRendered = d.render.custom {
+    contextLines = 8;
+    maxSourceLines = 3;
+  } windowReport;
+
+  longLineSource = d.source.inline {
+    name = "long.txt";
+    content = builtins.concatStringsSep "" (builtins.genList (_: "x") 1000);
+  };
+  longLineReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.long-line";
+        message = "long line";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = longLineSource;
+          span = d.span.point {
+            line = 1;
+            column = 900;
+          };
+          message = "target";
+        }
+      )
+    )
+  ];
+  longLineRendered = d.render.custom { maxLineBytes = 40; } longLineReport;
+
+  boundedCollectionsReport = d.report.fromList [
+    (d.error {
+      code = "test.bounded-collections";
+      message = "bounded collections";
+      notes = builtins.genList (index: "note ${toString index}") 5;
+    })
+  ];
+  boundedCollectionsRendered = d.render.custom {
+    maxNotesPerDiagnostic = 2;
+  } boundedCollectionsReport;
+
   malformedReport = {
     format = "nix-diagnostics";
     version = 1;
@@ -691,6 +755,39 @@ in
   {
     name = "tab expansion follows tab stops";
     ok = contains "x   bad = true;" (d.render.default tabReport);
+  }
+  {
+    name = "tight source windows always include the labeled line";
+    ok =
+      contains "10 │ line 10" tightWindowRendered
+      && contains "target" tightWindowRendered
+      && contains "source lines omitted" tightWindowRendered
+      && !contains "2 │ line 2" tightWindowRendered;
+  }
+  {
+    name = "long source lines are clipped around the labeled column";
+    ok =
+      builtins.stringLength longLineRendered < 500
+      && contains "..." longLineRendered
+      && contains "target" longLineRendered;
+  }
+  {
+    name = "per-diagnostic collection limits report omissions";
+    ok =
+      contains "note 0" boundedCollectionsRendered
+      && contains "note 1" boundedCollectionsRendered
+      && !contains "note 2" boundedCollectionsRendered
+      && contains "3 additional notes omitted" boundedCollectionsRendered;
+  }
+  {
+    name = "custom renderer options are normalized and clamped";
+    ok = contains "[provider.ambiguous]" (
+      d.render.custom {
+        maxDiagnostics = -10;
+        maxSourceLines = -1;
+        tabWidth = 0;
+      } ambiguousReport
+    );
   }
   {
     name = "ASCII renderer avoids Unicode drawing characters";

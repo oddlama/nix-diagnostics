@@ -515,15 +515,21 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
   tabWidth = 4;
   maxDiagnostics = 20;
   maxRelatedDepth = 8;
+  maxLabelsPerDiagnostic = 16;
+  maxRelationsPerDiagnostic = 32;
+  maxNotesPerDiagnostic = 16;
   maxSourceLines = 12;
+  maxLineBytes = 240;
   emitWarnings = true;
   emitAdvice = false;
 }
 ```
 
 Limits prevent a large invalid graph or generated source from flooding an error.
-Truncated output states how many diagnostics/lines were omitted and points users
-to the inspectable report.
+Options are type-checked and clamped to hard safety ceilings. The source window is
+shifted when necessary so a line cap never removes the labeled line, long lines
+are clipped around the labeled column, and truncated collections/source windows
+state how many entries were omitted.
 
 ### 7.3 Source rendering algorithm
 

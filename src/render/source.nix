@@ -159,6 +159,32 @@ let
     in
     expanded.text;
 
+  clipLine =
+    maximum: focus: value:
+    let
+      size = builtins.stringLength value;
+      payload = internal.max 1 (maximum - 6);
+      latestStart = internal.max 0 (size - payload);
+      desiredStart = internal.max 0 (focus - payload / 2);
+      start = internal.min latestStart desiredStart;
+      hasPrefix = start > 0;
+      available = internal.min payload (size - start);
+      hasSuffix = start + available < size;
+      prefix = if hasPrefix then "..." else "";
+      suffix = if hasSuffix then "..." else "";
+      relativeFocus = internal.min available (internal.max 0 (focus - start));
+    in
+    if size <= maximum then
+      {
+        text = value;
+        focus = internal.min size (internal.max 0 focus);
+      }
+    else
+      {
+        text = prefix + builtins.substring start available value + suffix;
+        focus = builtins.stringLength prefix + relativeFocus;
+      };
+
   locationText =
     source: location: span:
     let
@@ -221,9 +247,12 @@ let
       + (if snippetAllowed && !loaded.available then "\n     = source unavailable; location only" else "")
     else
       let
-        contextStart = internal.max 1 (start.line - options.contextLines);
-        contextEnd = internal.min (builtins.length lines) (start.line + options.contextLines);
-        selectedCount = internal.min options.maxSourceLines (contextEnd - contextStart + 1);
+        requestedStart = internal.max 1 (start.line - options.contextLines);
+        requestedEnd = internal.min (builtins.length lines) (start.line + options.contextLines);
+        selectedCount = internal.min options.maxSourceLines (requestedEnd - requestedStart + 1);
+        earliestStart = internal.max 1 (start.line - selectedCount + 1);
+        latestStart = internal.min start.line (builtins.length lines - selectedCount + 1);
+        contextStart = internal.min latestStart (internal.max earliestStart requestedStart);
         selectedLines = internal.sublist (contextStart - 1) selectedCount lines;
         renderedEnd = contextStart + builtins.length selectedLines - 1;
         lineWidth = internal.decimalWidth renderedEnd;
@@ -236,6 +265,11 @@ let
           if end != null && end.line == start.line then internal.max 1 (end.column - start.column) else 1;
         underlineLength = internal.min options.maxUnderline requestedLength;
         continuation = effectiveLocation.end != null && effectiveLocation.end.line != start.line;
+        omittedBefore = contextStart - requestedStart;
+        omittedAfter = requestedEnd - renderedEnd;
+        omittedRow =
+          count:
+          "${internal.repeat lineWidth " "} ${chars.marker} ... ${toString count} source lines omitted ...";
         sourceRows =
           internal.concatMap
             (
@@ -243,11 +277,14 @@ let
               let
                 number = contextStart + indexed.index;
                 text = expandTabs options.tabWidth indexed.value;
-                sourceRow = "${internal.padLeft lineWidth (toString number)} ${chars.bar} ${text}";
+                clipped = clipLine options.maxLineBytes (
+                  if number == start.line then builtins.stringLength visualPrefix else 0
+                ) text;
+                sourceRow = "${internal.padLeft lineWidth (toString number)} ${chars.bar} ${clipped.text}";
                 markerRow =
                   if number == start.line then
                     [
-                      "${internal.repeat lineWidth " "} ${chars.marker} ${internal.repeat (builtins.stringLength visualPrefix) " "}${internal.repeat underlineLength chars.underline}${
+                      "${internal.repeat lineWidth " "} ${chars.marker} ${internal.repeat clipped.focus " "}${internal.repeat underlineLength chars.underline}${
                         if message == null then "" else " ${message}"
                       }${if continuation then " (continues to line ${toString effectiveLocation.end.line})" else ""}"
                     ]
@@ -268,7 +305,9 @@ let
           header
           "${internal.repeat lineWidth " "} ${chars.bar}"
         ]
+        ++ (if omittedBefore > 0 then [ (omittedRow omittedBefore) ] else [ ])
         ++ sourceRows
+        ++ (if omittedAfter > 0 then [ (omittedRow omittedAfter) ] else [ ])
         ++ [ "${internal.repeat lineWidth " "} ${chars.bottom}" ]
       );
 
@@ -312,7 +351,9 @@ let
     "At ${locationText source effective (label.span or { })}"
     + (
       if hasLine then
-        "\nSource line ${toString start.line}: ${builtins.elemAt lines (start.line - 1)}"
+        "\nSource line ${toString start.line}: ${
+          (clipLine options.maxLineBytes 0 (builtins.elemAt lines (start.line - 1))).text
+        }"
       else
         ""
     )

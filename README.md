@@ -203,12 +203,16 @@ d.render.compact report   # Short source-free summaries
 d.render.custom {
   contextLines = 2;
   maxDiagnostics = 50;
+  maxLabelsPerDiagnostic = 20;
   maxSourceLines = 20;
+  maxLineBytes = 300;
 } report
 ```
 
-Rendering is deterministic and deliberately avoids terminal detection, ANSI
-color, and guesses about display width. Optional presentation tooling can always
+Rendering options are normalized and clamped to hard safety ceilings. Collection
+and source-window truncation is explicit, and the labeled line remains visible
+even under tight limits. Rendering is deterministic and deliberately avoids
+terminal detection, ANSI color, and guesses about display width. Optional presentation tooling can always
 be added later without changing the report protocol.
 
 ## Main API

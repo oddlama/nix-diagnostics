@@ -7,7 +7,14 @@ let
     tabWidth = 4;
     maxDiagnostics = 20;
     maxRelatedDepth = 8;
+    maxLabelsPerDiagnostic = 16;
+    maxRelationsPerDiagnostic = 32;
+    maxNotesPerDiagnostic = 16;
+    maxHelpPerDiagnostic = 16;
+    maxSuggestionsPerDiagnostic = 8;
+    maxContextsPerDiagnostic = 16;
     maxSourceLines = 12;
+    maxLineBytes = 240;
     maxUnderline = 80;
     emitWarnings = true;
     emitAdvice = false;
