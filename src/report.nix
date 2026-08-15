@@ -284,11 +284,57 @@ let
         })
       ];
 
+  relationsOf =
+    known: id:
+    if !builtins.hasAttr id known || !builtins.isAttrs known.${id} then
+      [ ]
+    else
+      internal.stringsOnly (known.${id}.causes or [ ])
+      ++ internal.stringsOnly (known.${id}.related or [ ]);
+
+  reachableFrom =
+    known: roots:
+    let
+      walk =
+        state:
+        if state.pending == [ ] then
+          state
+        else
+          let
+            id = builtins.head state.pending;
+            remaining = builtins.tail state.pending;
+          in
+          if builtins.hasAttr id state.seen || !builtins.hasAttr id known then
+            walk (state // { pending = remaining; })
+          else
+            walk {
+              pending = remaining ++ relationsOf known id;
+              seen = state.seen // {
+                "${id}" = true;
+              };
+              values = state.values ++ [ id ];
+            };
+    in
+    walk {
+      pending = internal.stringsOnly roots;
+      seen = { };
+      values = [ ];
+    };
+
+  reachableIds =
+    reportValue:
+    let
+      report = normalize reportValue;
+    in
+    (reachableFrom report.diagnostics report.roots).values;
+
   graphInspection =
     reportValue:
     let
       report = normalize reportValue;
       known = report.diagnostics;
+      reachable = reachableFrom known report.roots;
+      active = reachable.values;
       relationEdges = internal.concatMap (
         from:
         let
@@ -305,7 +351,7 @@ let
             inherit from to;
             relation = "related";
           }) (internal.stringsOnly (value.related or [ ]))
-      ) (builtins.attrNames known);
+      ) active;
       rootEdges = builtins.map (to: {
         from = null;
         inherit to;
@@ -348,7 +394,8 @@ let
       traversed = builtins.foldl' (state: id: walk state [ ] id) {
         done = { };
         cycles = [ ];
-      } (builtins.attrNames known);
+      } active;
+      unreachable = builtins.filter (id: !builtins.hasAttr id reachable.seen) (builtins.attrNames known);
       issueForDangling =
         edge:
         let
@@ -385,7 +432,7 @@ let
     in
     {
       ok = issues == [ ];
-      inherit dangling issues;
+      inherit dangling issues unreachable;
       inherit (traversed) cycles;
     };
 
@@ -435,34 +482,31 @@ let
 
   diagnosticIds = report: builtins.attrNames (normalize report).diagnostics;
 
+  hasSeverity =
+    severity: known: id:
+    let
+      value = known.${id};
+    in
+    (if builtins.isAttrs value then value.severity or "error" else "error") == severity;
+
   idsBySeverity =
     severity: report:
     let
       normalized = normalize report;
     in
-    builtins.filter (
-      id:
-      let
-        value = normalized.diagnostics.${id};
-      in
-      (if builtins.isAttrs value then value.severity or "error" else "error") == severity
-    ) (builtins.attrNames normalized.diagnostics);
+    builtins.filter (hasSeverity severity normalized.diagnostics) (reachableIds normalized);
 
   rootIdsBySeverity =
     severity: report:
     let
       normalized = normalize report;
       matchingRoots = builtins.filter (
-        id:
-        builtins.hasAttr id normalized.diagnostics
-        &&
-          (
-            let
-              value = normalized.diagnostics.${id};
-            in
-            if builtins.isAttrs value then value.severity or "error" else "error"
-          ) == severity
-      ) normalized.roots;
+        root:
+        builtins.hasAttr root normalized.diagnostics
+        && builtins.any (hasSeverity severity normalized.diagnostics) (
+          (reachableFrom normalized.diagnostics [ root ]).values
+        )
+      ) (internal.stringsOnly normalized.roots);
     in
     if matchingRoots != [ ] then matchingRoots else idsBySeverity severity normalized;
 
@@ -489,6 +533,7 @@ in
     idsBySeverity
     make
     normalize
+    reachableIds
     rootIdsBySeverity
     validate
     validationReport

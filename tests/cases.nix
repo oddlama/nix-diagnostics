@@ -146,6 +146,48 @@ let
     roots = [ "blocked" ];
   };
 
+  orphanReport = d.report.make {
+    diagnostics = [
+      (d.warning {
+        id = "visible";
+        code = "test.visible";
+        message = "visible warning";
+      })
+      (d.error {
+        id = "orphan";
+        code = "test.orphan";
+        message = "unreachable error";
+      })
+    ];
+    roots = [ "visible" ];
+  };
+  orphanGuard = builtins.tryEval (
+    d.guard {
+      report = orphanReport;
+      emitWarnings = false;
+      value = true;
+    }
+  );
+  orphanInspection = d.report.validate orphanReport;
+
+  nestedErrorReport = d.report.make {
+    diagnostics = [
+      (d.warning {
+        id = "operation";
+        code = "test.operation";
+        message = "operation could not finish";
+        causes = [ "failure" ];
+      })
+      (d.error {
+        id = "failure";
+        code = "test.failure";
+        message = "underlying failure";
+      })
+    ];
+    roots = [ "operation" ];
+  };
+  nestedErrorRendered = d.render.forThrow nestedErrorReport;
+
   fallback = d.render.safe (_: throw "broken renderer") ambiguousReport;
 
   sensitiveSource = d.source.inline {
@@ -505,6 +547,22 @@ in
         "caused by:"
         "  error[test.root]: root cause"
       ];
+  }
+  {
+    name = "unreachable diagnostics neither block nor render";
+    ok =
+      orphanGuard.success
+      && orphanGuard.value
+      && d.report.errors orphanReport == [ ]
+      && orphanInspection.unreachable == [ "orphan" ];
+  }
+  {
+    name = "reachable nested errors block through their root context";
+    ok =
+      d.report.errors nestedErrorReport == [ "failure" ]
+      && contains "operation could not finish" nestedErrorRendered
+      && contains "underlying failure" nestedErrorRendered
+      && contains "caused by:" nestedErrorRendered;
   }
   {
     name = "safe renderer falls back when rendering throws";

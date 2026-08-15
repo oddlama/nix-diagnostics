@@ -200,8 +200,14 @@ error and keeps normalized reports serializable by construction.
 ### 3.1 Diagnostics as a graph
 
 `diagnostics` is an attrset keyed by report-local diagnostic ID. `roots` controls
-which diagnostics are rendered as top-level reports. `causes` and `related`
-contain IDs, not nested records.
+which diagnostics are rendered as top-level reports. Active diagnostics are the
+transitive closure of those roots through `causes` and `related`; unreachable
+registry entries neither block guarded values nor render, but validation exposes
+them for inspection. `causes` and `related` contain IDs, not nested records.
+
+The causal subgraph must be acyclic. The complete relation graph is not a DAG:
+cycles made only from `related` edges are valid, and renderers guard their own
+traversal accordingly.
 
 This permits:
 
@@ -218,7 +224,7 @@ message string is never identity.
 
 Structural normalization does not eagerly reject dangling IDs because partial
 reports may be combined with the diagnostics they reference. At a closed
-boundary, `report.validate` detects dangling roots/edges and causal cycles;
+boundary, `report.validate` detects dangling active roots/edges and causal cycles;
 `report.withValidation` turns those findings into ordinary protocol diagnostics,
 and `guard` applies that validation automatically. Renderers independently retain
 missing-edge, cycle, and depth guards for malformed foreign reports.

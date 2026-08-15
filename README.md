@@ -154,6 +154,8 @@ d.guard {
 
 Graph validation runs automatically at this boundary. A dangling cause or causal
 cycle therefore becomes a protocol diagnostic rather than silently disappearing.
+Only diagnostics reachable from `report.roots` through cause or related edges are
+active; unreachable registry entries neither block nor render.
 
 ### Combine reports
 
@@ -177,6 +179,7 @@ inspection = d.report.validate report;
 # inspection.dangling
 # inspection.cycles
 # inspection.issues
+# inspection.unreachable
 ```
 
 `d.report.withValidation report` returns the report with those protocol issues
