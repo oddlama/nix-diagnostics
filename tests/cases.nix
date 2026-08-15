@@ -653,6 +653,43 @@ let
     d.report.fromList [ localDiagnostic ];
 
   firstCollidingReport = collidingReport "first.nix" "firstValue" "first definition";
+  maximumId = builtins.concatStringsSep "" (builtins.genList (_: "a") 256);
+  maximumIdCombined = d.report.combine [
+    (d.report.fromList [
+      (d.error {
+        id = maximumId;
+        code = "test.maximum-id-first";
+        message = "first maximum ID";
+      })
+    ])
+    (d.report.fromList [
+      (d.error {
+        id = maximumId;
+        code = "test.maximum-id-second";
+        message = "second maximum ID";
+      })
+    ])
+  ];
+  invalidWithRoots = d.report.withRoots [ "" ] firstCollidingReport;
+  invalidWithRootsGuard = builtins.tryEval (
+    d.guard {
+      report = invalidWithRoots;
+      value = true;
+    }
+  );
+  oversizedSourceKey = builtins.concatStringsSep "" (builtins.genList (_: "s") 300);
+  normalizedSourceKeyReport = d.report.make {
+    diagnostics = [
+      (d.warning {
+        code = "test.source-key";
+        message = "source key normalization";
+      })
+    ];
+    sources.${oversizedSourceKey} = {
+      name = "oversized source key";
+      snippets = "location-only";
+    };
+  };
   danglingSourceInspection = d.report.validate (firstCollidingReport // { sources = { }; });
   secondCollidingReport = collidingReport "second.nix" "secondValue" "second definition";
   collisionCombined = d.report.combine [
@@ -1190,6 +1227,28 @@ in
           value = true;
         }
       )).success;
+  }
+  {
+    name = "root replacement cannot silently discard invalid IDs";
+    ok =
+      !invalidWithRootsGuard.success
+      && contains "[diagnostics::invalid-id]" (d.render.compact invalidWithRoots);
+  }
+  {
+    name = "collision rewriting preserves the report-local ID bound";
+    ok =
+      d.report.isWire maximumIdCombined
+      && builtins.all (id: builtins.stringLength id <= 256) (
+        builtins.attrNames maximumIdCombined.diagnostics
+      );
+  }
+  {
+    name = "native source registry keys normalize to valid IDs";
+    ok =
+      d.report.isWire normalizedSourceKeyReport
+      && builtins.all (id: builtins.stringLength id <= 256) (
+        builtins.attrNames normalizedSourceKeyReport.sources
+      );
   }
   {
     name = "wire admission rejects oversized report-local IDs";

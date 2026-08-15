@@ -42,14 +42,20 @@ let
       digest = fingerprint namespace requested value;
       shortCandidate = "${requested}~${builtins.substring 0 16 digest}";
       fullCandidate = "${requested}~${digest}";
-      usable = candidate: !builtins.hasAttr candidate used || equivalent used.${candidate} value;
+      hashCandidate = "${namespace}-${digest}";
+      usable =
+        candidate:
+        internal.safeId null candidate != null
+        && (!builtins.hasAttr candidate used || equivalent used.${candidate} value);
     in
     if usable shortCandidate then
       shortCandidate
     else if usable fullCandidate then
       fullCandidate
+    else if usable hashCandidate then
+      hashCandidate
     else
-      "${fullCandidate}-${toString (builtins.length (builtins.attrNames used))}";
+      "${hashCandidate}-${toString (builtins.length (builtins.attrNames used))}";
 
   # Build a report-local renaming plan. Compatible entries deduplicate. A
   # conflicting right-hand entry receives a deterministic ID and all known
@@ -263,16 +269,16 @@ let
         let
           value = values.${id};
           attempted = builtins.tryEval value;
-          fallback = source.wire (source.locationOnly id);
-          normalized = internal.jsonSafe fallback (
+          fallbackSource = source.locationOnly id;
+          normalizedSource =
             if attempted.success && builtins.isAttrs attempted.value then
-              source.wire (attempted.value // { inherit id; })
+              source.normalize (attempted.value // { inherit id; })
             else
-              fallback
-          );
+              fallbackSource;
+          normalized = internal.jsonSafe (source.wire fallbackSource) (source.wire normalizedSource);
         in
         {
-          inherit id;
+          inherit (normalizedSource) id;
           value = normalized;
         }
       ) (builtins.attrNames values)
@@ -327,17 +333,22 @@ let
       explicitRoots = specification.roots or null;
       validExplicitRoots = if builtins.isList explicitRoots then internal.idsOnly explicitRoots else [ ];
       invalidExplicitRoots =
-        builtins.isList explicitRoots
-        && builtins.length validExplicitRoots != builtins.length explicitRoots;
+        explicitRoots != null
+        && (
+          !builtins.isList explicitRoots
+          || builtins.length validExplicitRoots != builtins.length explicitRoots
+        );
       issues =
         builtins.map conflictIssue conflicts
         ++ (if invalidExplicitRoots then [ invalidRootIssue ] else [ ]);
       issueAssigned = assignEntries "diagnostic" (normalizeDiagnostics issues);
       requestedRoots =
-        if explicitRoots == null || !builtins.isList explicitRoots then
+        if explicitRoots == null then
           assigned.ids
+        else if builtins.isList explicitRoots then
+          validExplicitRoots
         else
-          validExplicitRoots;
+          [ ];
       roots = internal.unique (requestedRoots ++ issueAssigned.ids);
       safeSources = builtins.foldl' (
         values: conflict:
@@ -933,7 +944,22 @@ let
   hasWarnings = report: warnings report != [ ];
 
   withRoots =
-    roots: report: normalize report // { roots = internal.unique (internal.idsOnly roots); };
+    roots: report:
+    let
+      normalized = normalize report;
+      validRoots = if builtins.isList roots then internal.idsOnly roots else [ ];
+      invalid = !builtins.isList roots || builtins.length validRoots != builtins.length roots;
+      selected = normalized // {
+        roots = internal.unique validRoots;
+      };
+    in
+    if invalid then
+      combine [
+        selected
+        (fromList [ invalidRootIssue ])
+      ]
+    else
+      selected;
 in
 {
   inherit
