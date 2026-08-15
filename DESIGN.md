@@ -230,7 +230,8 @@ Native constructors and foreign admission are separate boundaries. `report.make`
 and `report.fromList` construct reports from native diagnostic values;
 `report.fromWire` validates format/version and normalizes every wire source,
 diagnostic, label, and span. Malformed foreign entries become explicit protocol
-diagnostics rather than trusted marker values.
+diagnostics rather than trusted marker values. Unknown protocol fields are
+discarded; JSON-safe producer extensions survive only under namespaced `data`.
 
 Structural normalization does not eagerly reject dangling IDs because partial
 reports may be combined with the diagnostics they reference. At a closed

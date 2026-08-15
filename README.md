@@ -4,6 +4,10 @@
 experimental. Until the first standalone release there may be breaking changes
 at any time.**
 
+The current test suite runs on Nix 2.31.5. A minimum supported Nix version has not
+been established yet; the core library itself does not require pipe operators,
+but the examples and tests enable them for readability.
+
 `nix-diagnostics` is a builtins-only diagnostics protocol and source-aware
 renderer for pure Nix. It lets libraries accumulate structured errors, warnings,
 source labels, causes, and suggestions before deciding whether evaluation should
@@ -194,7 +198,8 @@ active; unreachable registry entries neither block nor render.
 Reports constructed by another process or library should enter through
 `d.report.fromWire`. It validates the format and protocol version, normalizes every
 source, diagnostic, label, and span, and replaces malformed entries with explicit
-protocol diagnostics. `d.report.isWire` performs only a cheap top-level shape and
+protocol diagnostics. Unknown protocol fields are discarded; producer-specific
+information belongs under `data.<namespace>` and is retained when JSON-safe. `d.report.isWire` performs only a cheap top-level shape and
 version check.
 
 Reports are intentionally easy to compose:
