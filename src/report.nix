@@ -2,6 +2,7 @@
   diagnostic,
   internal,
   source,
+  span,
 }:
 let
   format = "nix-diagnostics";
@@ -324,28 +325,162 @@ let
 
   fromList = diagnostics: make { inherit diagnostics; };
 
+  invalidWireReport =
+    {
+      code ? "diagnostics::invalid-report",
+      message ? "invalid diagnostic report",
+      data ? { },
+    }:
+    fromList [
+      (diagnostic.error {
+        inherit code message;
+        data.diagnostics = data;
+      })
+    ];
+
+  normalizeWireLabel =
+    value:
+    let
+      attempted = builtins.tryEval value;
+      attrs = if attempted.success && builtins.isAttrs attempted.value then attempted.value else { };
+      snippets = internal.safeString "inherit" (attrs.snippets or "inherit");
+    in
+    {
+      source = internal.safeString "<missing-source>" (attrs.source or "<missing-source>");
+      span = span.normalize (attrs.span or { });
+      primary = internal.safeBool false (attrs.primary or false);
+      snippets =
+        if
+          builtins.elem snippets [
+            "inherit"
+            "allow"
+            "location-only"
+          ]
+        then
+          snippets
+        else
+          "inherit";
+      message = internal.safeString null (attrs.message or null);
+    };
+
+  normalizeWireDiagnostic =
+    id: value:
+    let
+      attempted = builtins.tryEval value;
+    in
+    if !attempted.success || !builtins.isAttrs attempted.value then
+      removeAttrs (diagnostic.wireWithId id (
+        diagnostic.error {
+          code = "diagnostics::invalid-diagnostic";
+          message = "diagnostic `${id}` is malformed";
+          data.diagnostics = {
+            kind = "invalid-diagnostic";
+            inherit id;
+          };
+        }
+      )) [ "id" ]
+    else
+      let
+        attrs = attempted.value;
+        normalized = diagnostic.normalize (
+          attrs
+          // {
+            inherit id;
+            labels = [ ];
+          }
+        );
+      in
+      diagnostic.wireWithoutId normalized
+      // {
+        labels = builtins.map normalizeWireLabel (internal.asList (attrs.labels or [ ]));
+      };
+
+  normalizeWireSource =
+    id: value:
+    let
+      attempted = builtins.tryEval value;
+    in
+    if attempted.success && builtins.isAttrs attempted.value then
+      source.wire (attempted.value // { inherit id; })
+    else
+      source.wire (source.locationOnly id);
+
+  hasWireShape =
+    value:
+    let
+      attempted = builtins.tryEval value;
+    in
+    attempted.success
+    && builtins.isAttrs attempted.value
+    && internal.safeString null (attempted.value.format or null) == format
+    && internal.safeInt 0 (attempted.value.version or 0) == version
+    && builtins.isAttrs (attempted.value.sources or null)
+    && builtins.isAttrs (attempted.value.diagnostics or null)
+    && builtins.isList (attempted.value.roots or null)
+    &&
+      builtins.length (internal.stringsOnly attempted.value.roots)
+      == builtins.length attempted.value.roots;
+
+  fromWire =
+    value:
+    let
+      attempted = builtins.tryEval value;
+      attrs = if attempted.success && builtins.isAttrs attempted.value then attempted.value else null;
+      observedFormat = if attrs == null then null else internal.safeString null (attrs.format or null);
+      observedVersion = if attrs == null then null else internal.safeInt null (attrs.version or null);
+    in
+    if attrs == null then
+      invalidWireReport { message = "diagnostic report evaluation failed"; }
+    else if observedFormat != format then
+      invalidWireReport {
+        code = "diagnostics::invalid-format";
+        message = "unsupported diagnostic report format";
+        data = {
+          kind = "invalid-format";
+          observed = observedFormat;
+          expected = format;
+        };
+      }
+    else if observedVersion != version then
+      invalidWireReport {
+        code = "diagnostics::unsupported-version";
+        message = "unsupported nix-diagnostics protocol version";
+        data = {
+          kind = "unsupported-version";
+          observed = observedVersion;
+          expected = version;
+        };
+      }
+    else if !hasWireShape attrs then
+      invalidWireReport {
+        message = "malformed nix-diagnostics report";
+        data.kind = "malformed-report";
+      }
+    else
+      {
+        inherit format version;
+        sources = internal.mapAttrs normalizeWireSource attrs.sources;
+        diagnostics = internal.mapAttrs normalizeWireDiagnostic attrs.diagnostics;
+        roots = internal.unique (internal.stringsOnly attrs.roots);
+      };
+
+  isWire = hasWireShape;
+
   normalize =
     value:
-    if
-      builtins.isAttrs value
-      && (value.format or null) == format
-      && (value.version or null) == version
-      && builtins.isAttrs (value.sources or null)
-      && builtins.isAttrs (value.diagnostics or null)
-      && builtins.isList (value.roots or null)
+    let
+      attempted = builtins.tryEval value;
+    in
+    if !attempted.success then
+      invalidWireReport { message = "diagnostic report evaluation failed"; }
+    else if builtins.isList attempted.value then
+      fromList attempted.value
+    else if
+      builtins.isAttrs attempted.value && builtins.isList (attempted.value.diagnostics or null)
     then
-      value
-    else if builtins.isList value then
-      fromList value
-    else if builtins.isAttrs value && builtins.isList (value.diagnostics or null) then
-      make value
+      make attempted.value
     else
-      fromList [
-        (diagnostic.error {
-          code = "diagnostics::invalid-report";
-          message = "invalid diagnostic report";
-        })
-      ];
+      fromWire attempted.value;
 
   relationsOf =
     known: id:
@@ -591,9 +726,11 @@ in
     errors
     format
     fromList
+    fromWire
     hasErrors
     hasWarnings
     idsBySeverity
+    isWire
     make
     normalize
     reachableIds

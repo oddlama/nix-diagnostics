@@ -291,6 +291,14 @@ let
     diagnostics.bad = _: "not a diagnostic";
     roots = [ "bad" ];
   };
+  unsupportedVersionWire = {
+    format = "nix-diagnostics";
+    version = 99;
+    sources = { };
+    diagnostics = { };
+    roots = [ ];
+  };
+  unsupportedVersionReport = d.report.fromWire unsupportedVersionWire;
 
   cyclic =
     d.error {
@@ -695,10 +703,21 @@ in
     ok = contains "At config.nix:2:3" (d.render.narrated ambiguousReport);
   }
   {
-    name = "safe rendering survives malformed diagnostic entries";
+    name = "foreign reports normalize malformed diagnostic entries";
     ok =
-      d.render.safeDefault malformedReport
-      == "[diagnostics::invalid-diagnostic] diagnostic bad is malformed";
+      builtins.isString (builtins.toJSON (d.report.fromWire malformedReport))
+      && contains "[diagnostics::invalid-diagnostic]" (d.render.safeDefault malformedReport)
+      && contains "diagnostic `bad` is malformed" (d.render.safeDefault malformedReport);
+  }
+  {
+    name = "wire admission rejects unsupported protocol versions explicitly";
+    ok =
+      contains "[diagnostics::unsupported-version]" (d.render.compact unsupportedVersionReport)
+      && unsupportedVersionReport.diagnostics."diagnostic-0".data.diagnostics.observed == 99;
+  }
+  {
+    name = "wire shape checks are cheap and version aware";
+    ok = d.report.isWire ambiguousReport && !d.report.isWire unsupportedVersionWire;
   }
   {
     name = "causal cycles are bounded and explained";
@@ -798,10 +817,10 @@ in
     ok = relatedCycleInspection.ok && relatedCycleInspection.cycles == [ ];
   }
   {
-    name = "one malformed label does not discard renderable labels";
+    name = "foreign label admission isolates malformed labels";
     ok =
       contains "config.nix:2:3" partiallyBrokenLabelsRendered
-      && contains "label rendering unavailable" partiallyBrokenLabelsRendered
+      && contains "<missing-source>:1:1" partiallyBrokenLabelsRendered
       && !contains "[provider.ambiguous] multiple providers" partiallyBrokenLabelsRendered;
   }
   {
@@ -850,9 +869,9 @@ in
       };
   }
   {
-    name = "safe rendering has a constant last-resort fallback";
+    name = "thrown report thunks become renderable protocol diagnostics";
     ok =
       d.render.safeDefault (throw "malformed report thunk")
-      == "[diagnostics::render-failed] diagnostic rendering failed";
+      == "error[diagnostics::invalid-report]: diagnostic report evaluation failed";
   }
 ]

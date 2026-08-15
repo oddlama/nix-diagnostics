@@ -159,6 +159,12 @@ active; unreachable registry entries neither block nor render.
 
 ### Combine reports
 
+Reports constructed by another process or library should enter through
+`d.report.fromWire`. It validates the format and protocol version, normalizes every
+source, diagnostic, label, and span, and replaces malformed entries with explicit
+protocol diagnostics. `d.report.isWire` performs only a cheap top-level shape and
+version check.
+
 Reports are intentionally easy to compose:
 
 ```nix
@@ -214,7 +220,8 @@ The current public surface is grouped into a few small namespaces:
 - `source.file`, `source.inline`, `source.generated`, and `source.locationOnly`
 - `span.point`, `span.range`, `span.bytes`, and `span.locationFromAttr`
 - `label.primary`, `label.secondary`, and `label.atAttr`
-- `report.make`, `report.fromList`, `report.combine`, and graph validation helpers
+- `report.make`, `report.fromList`, `report.fromWire`, `report.combine`, and graph
+  validation helpers
 - `render.default`, `render.ascii`, `render.narrated`, `render.compact`, and
   `render.custom`
 - `guard`

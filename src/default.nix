@@ -6,7 +6,14 @@ let
   span = import ./span.nix { inherit internal source; };
   label = import ./label.nix { inherit internal source span; };
   diagnostic = import ./diagnostic.nix { inherit internal label; };
-  report = import ./report.nix { inherit diagnostic internal source; };
+  report = import ./report.nix {
+    inherit
+      diagnostic
+      internal
+      source
+      span
+      ;
+  };
   render = import ./render { inherit internal report; };
   guardModule = import ./guard.nix { inherit render report; };
 in
