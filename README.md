@@ -249,8 +249,8 @@ even under tight limits. Rendering is deterministic and deliberately avoids
 terminal detection, ANSI color, and guesses about display width. The default
 profile allows file origins created by trusted native producers. Use
 `sourceLoading = "embedded-only"` when rendering an untrusted wire report so it
-cannot request reads from host or store paths. Optional presentation tooling can always
-be added later without changing the report protocol.
+cannot request reads from host or store paths. Optional presentation tooling can
+always be added later without changing the report protocol.
 
 ## Main API
 
@@ -282,3 +282,20 @@ library (check it out).
 `nix-diagnostics` is an independent pure-Nix implementation and does not depend
 on miette at runtime. Many thanks to its authors and contributors for building a
 very good thing to learn from.
+
+## Development
+
+The expression suite checks normalized data and deterministic rendering in one
+evaluator process. The process suite separately verifies real exit codes, stderr,
+`throw`, `builtins.warn`, source excerpts, and sensitive-source redaction:
+
+```sh
+nix --accept-flake-config eval --json path:.#testReport
+nix --accept-flake-config eval --raw path:.#test
+./tests/process/run.sh
+```
+
+`nix flake check` may still be used as a structural flake check, but it does not
+force the custom `testReport` and `test` outputs. Run the commands above when you
+actually want to know whether the tests pass. Computers remain annoyingly literal
+about this distinction.
