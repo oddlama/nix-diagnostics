@@ -133,10 +133,10 @@ error[provider.ambiguous]: multiple providers match the blog executor
 ```
 
 A diagnostic may cite several sources. Sources can be inline text, generated
-text, files loaded lazily during rendering, or location-only descriptors for
-sensitive data. A declared SHA-256 content hash is verified before an excerpt is
-shown; stale content degrades to its location instead of presenting the wrong
-line.
+text, files loaded lazily with explicit renderer authority, or location-only
+descriptors for sensitive data. A declared SHA-256 content hash is verified before
+an excerpt is shown; stale content degrades to its location instead of presenting
+the wrong line.
 
 ### Add a structured suggestion
 
@@ -190,6 +190,12 @@ emitted by default:
 d.guard {
   inherit report value;
   emitAdvice = true;
+}
+
+# Trusted native reports may explicitly allow their declared file paths.
+d.guard {
+  inherit report value;
+  renderOptions.sourceLoading = "declared-files";
 }
 ```
 
@@ -253,7 +259,7 @@ d.render.custom {
   maxSourceLines = 20;
   maxLineBytes = 300;
   maxTextBytes = 2048;
-  sourceLoading = "embedded-only"; # or "declared-files"
+  sourceLoading = "declared-files"; # explicit authority to read declared paths
 } report
 ```
 
@@ -261,10 +267,11 @@ Rendering options are normalized and clamped to hard safety ceilings. Collection
 and source-window truncation is explicit, and the labeled line remains visible
 even under tight limits. Rendering is deterministic and deliberately avoids
 terminal detection, ANSI color, and guesses about display width. The default
-profile allows file origins created by trusted native producers. Use
-`sourceLoading = "embedded-only"` when rendering an untrusted wire report so it
-cannot request reads from host or store paths. Optional presentation tooling can
-always be added later without changing the report protocol.
+profile renders embedded content only, so foreign reports cannot grant themselves
+filesystem read authority. Trusted callers may opt into `declared-files` through
+`render.custom`, `render.forThrowWith`, `render.forWarningWith`, or
+`guard.renderOptions`. Optional presentation tooling can always be added later
+without changing the report protocol.
 
 ## Main API
 
@@ -279,8 +286,9 @@ The current public surface is grouped into a few small namespaces:
 - `report.make`, `report.fromList`, `report.fromWire`, `report.combine`, and graph
   validation helpers
 - `render.default`, `render.ascii`, `render.narrated`, `render.compact`, and
-  `render.custom`
-- `guard`
+  `render.custom`, plus configurable `render.forThrowWith` and
+  `render.forWarningWith`
+- `guard`, with optional `renderOptions`
 
 Normalized reports use the format name `nix-diagnostics`, currently at protocol
 version `1`. Reports and extension data are JSON-safe by construction. More formal

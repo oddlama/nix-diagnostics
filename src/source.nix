@@ -126,11 +126,18 @@ let
     value:
     let
       source = normalize value;
+      public = removeAttrs source [
+        "__nixDiagnosticsSource"
+        "id"
+      ];
     in
-    removeAttrs source [
-      "__nixDiagnosticsSource"
-      "id"
-    ];
+    if source.snippets == "location-only" then
+      removeAttrs public [
+        "content"
+        "hash"
+      ]
+    else
+      public;
 in
 {
   inherit

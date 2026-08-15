@@ -123,7 +123,9 @@ let
       |> d.diagnostic.withLabel positionLabel
     )
   ];
-  positionedRender = d.render.default positionedReport;
+  positionedRender = d.render.custom {
+    sourceLoading = "declared-files";
+  } positionedReport;
 
   policyFileSource = d.source.file {
     path = ./fixtures/diagnostic-position.nix;
@@ -147,9 +149,17 @@ let
       )
     )
   ];
-  embeddedOnlyRendered = d.render.custom {
-    sourceLoading = "embedded-only";
-  } policyFileReport;
+  defaultFileRendered = d.render.default (d.report.fromWire policyFileReport);
+  declaredFileRendered = d.render.custom {
+    sourceLoading = "declared-files";
+  } (d.report.fromWire policyFileReport);
+  guardedFileReport = builtins.tryEval (
+    d.guard {
+      report = policyFileReport;
+      renderOptions.sourceLoading = "declared-files";
+      value = true;
+    }
+  );
 
   staleSource = d.source.inline {
     name = "stale.nix";
@@ -196,6 +206,9 @@ let
       )
     )
   ];
+  missingSourceRendered = d.render.custom {
+    sourceLoading = "declared-files";
+  } missingSourceReport;
 
   outOfBoundsReport = d.report.fromList [
     (
@@ -879,10 +892,14 @@ in
     ok = positionLabel != null && contains "broken = 123;" positionedRender;
   }
   {
-    name = "embedded-only rendering never reads declared file sources";
+    name = "default rendering never reads paths from foreign reports";
     ok =
-      contains "file source loading disabled" embeddedOnlyRendered
-      && !contains "broken = 123;" embeddedOnlyRendered;
+      contains "file source loading disabled" defaultFileRendered
+      && !contains "broken = 123;" defaultFileRendered;
+  }
+  {
+    name = "declared file loading requires explicit renderer authority";
+    ok = contains "broken = 123;" declaredFileRendered && !guardedFileReport.success;
   }
   {
     name = "source hash mismatches suppress stale excerpts";
@@ -893,8 +910,8 @@ in
   {
     name = "missing file sources degrade to their location";
     ok =
-      contains "missing.nix:2:1" (d.render.default missingSourceReport)
-      && contains "source unavailable; location only" (d.render.default missingSourceReport);
+      contains "missing.nix:2:1" missingSourceRendered
+      && contains "source unavailable; location only" missingSourceRendered;
   }
   {
     name = "out-of-bounds spans are explained without masking diagnostics";
@@ -946,8 +963,8 @@ in
       contains "secrets.nix:1:12" sensitiveRendered
       && !contains "TOPSECRET" sensitiveRendered
       && !contains "TOPSECRET" (builtins.toJSON sensitiveReport)
-      && (builtins.head (builtins.attrValues sensitiveReport.sources)).content == null
-      && (builtins.head (builtins.attrValues sensitiveReport.sources)).hash == null;
+      && !(builtins.head (builtins.attrValues sensitiveReport.sources) ? content)
+      && !(builtins.head (builtins.attrValues sensitiveReport.sources) ? hash);
   }
   {
     name = "UTF-8 byte spans resolve to source lines";
@@ -1188,7 +1205,7 @@ in
       contains "[diagnostics::duplicate-id]" duplicateSourceRendered
       && !contains "first secret-ish content" duplicateSourceRendered
       && !contains "second secret-ish content" duplicateSourceRendered
-      && duplicateSourceReport.sources."duplicate-source".content == null;
+      && !(duplicateSourceReport.sources."duplicate-source" ? content);
   }
   {
     name = "forged source markers cannot bypass JSON normalization";

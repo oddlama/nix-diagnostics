@@ -11,11 +11,18 @@ let
       emitWarnings = specification.emitWarnings or true;
       emitAdvice = specification.emitAdvice or false;
       warningIds = warnings ++ (if emitAdvice then advice else [ ]);
+      renderOptions =
+        let
+          attempted = builtins.tryEval (specification.renderOptions or { });
+        in
+        if attempted.success && builtins.isAttrs attempted.value then attempted.value else { };
     in
     if errors != [ ] then
-      throw (render.safeThrow normalized)
+      throw (render.safeThrowWith renderOptions normalized)
     else if emitWarnings && warningIds != [ ] then
-      builtins.warn (render.safeWarning { includeAdvice = emitAdvice; } normalized) specification.value
+      builtins.warn (render.safeWarningWith renderOptions {
+        includeAdvice = emitAdvice;
+      } normalized) specification.value
     else
       specification.value;
 in

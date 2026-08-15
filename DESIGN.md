@@ -453,7 +453,7 @@ library provides a lazy guard conceptually like:
 ```nix
 diagnostics.guard {
   inherit report value;
-  render = diagnostics.render.default;
+  renderOptions.sourceLoading = "embedded-only";
 }
 ```
 
@@ -521,7 +521,7 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
   charset = "unicode";       # unicode | ascii
   contextLines = 1;
   snippets = true;
-  sourceLoading = "declared-files"; # declared-files | embedded-only
+  sourceLoading = "embedded-only"; # embedded-only | declared-files
   tabWidth = 4;
   maxDiagnostics = 20;
   maxRenderedDiagnostics = 200; # global roots + nested relations
@@ -573,9 +573,11 @@ but unambiguous. It should later merge straightforward same-source contexts once
 basic output is correct.
 
 Source content is read only from normalized source descriptors and only when
-source/label snippet policy allows it. The renderer additionally controls whether
-file origins may be read at all; `embedded-only` is required for untrusted wire
-reports. A declared source hash is a lowercase SHA-256 digest and is verified
+source/label snippet policy allows it. The default renderer and guard admit only
+embedded content. Reading a declared file origin is an explicit authority granted
+by a trusted caller through renderer or guard options; a wire report can never
+grant that authority to itself. A declared source hash is a lowercase SHA-256
+digest and is verified
 before rendering any excerpt. Diagnostic rendering never scans arbitrary
 Quiver payloads. Missing, unreadable, stale, sensitive, or out-of-bounds sources
 degrade to a location-only line plus a note; they never mask the original

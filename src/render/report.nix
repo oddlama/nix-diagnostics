@@ -343,18 +343,25 @@ let
 
   custom = options: value: renderWith profiles.default options value;
 
-  forThrow =
-    value:
+  forThrowWith =
+    overrides: value:
     let
       normalized = reportLib.normalize value;
       roots = reportLib.rootIdsBySeverity "error" normalized;
+      requested = if builtins.isAttrs overrides then overrides else { };
     in
-    renderWith profiles.default {
-      throwStyle = true;
-      rootIds = roots;
-    } normalized;
+    renderWith profiles.default (
+      requested
+      // {
+        throwStyle = true;
+        rootIds = roots;
+      }
+    ) normalized;
 
-  forWarning =
+  forThrow = forThrowWith { };
+
+  forWarningWith =
+    overrides:
     {
       includeAdvice ? false,
     }:
@@ -364,11 +371,17 @@ let
       roots =
         reportLib.rootIdsBySeverity "warning" normalized
         ++ (if includeAdvice then reportLib.rootIdsBySeverity "advice" normalized else [ ]);
+      requested = if builtins.isAttrs overrides then overrides else { };
     in
-    renderWith profiles.default {
-      throwStyle = true;
-      rootIds = internal.unique roots;
-    } normalized;
+    renderWith profiles.default (
+      requested
+      // {
+        throwStyle = true;
+        rootIds = internal.unique roots;
+      }
+    ) normalized;
+
+  forWarning = forWarningWith { };
 
   emergency =
     value:
@@ -411,8 +424,12 @@ let
       "[diagnostics::render-failed] diagnostic rendering failed";
 
   safeDefault = safe default;
-  safeThrow = safe forThrow;
-  safeWarning = options: value: safe (forWarning options) value;
+  safeThrowWith = overrides: safe (forThrowWith overrides);
+  safeThrow = safeThrowWith { };
+  safeWarningWith =
+    overrides: options: value:
+    safe (forWarningWith overrides options) value;
+  safeWarning = safeWarningWith { };
 in
 {
   inherit
@@ -422,12 +439,16 @@ in
     default
     emergency
     forThrow
+    forThrowWith
     forWarning
+    forWarningWith
     narrated
     renderDiagnostic
     safe
     safeDefault
     safeThrow
+    safeThrowWith
     safeWarning
+    safeWarningWith
     ;
 }

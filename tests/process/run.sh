@@ -57,4 +57,16 @@ if grep -Fq -- "TOPSECRET" "$tmp/sensitive.stderr"; then
   exit 1
 fi
 
+if nix_eval foreign-source >"$tmp/foreign-source.stdout" 2>"$tmp/foreign-source.stderr"; then
+  echo "foreign source error case unexpectedly succeeded" >&2
+  exit 1
+fi
+expect_in "[process.foreign-source] foreign source must not grant read authority" "$tmp/foreign-source.stderr"
+expect_in "file source loading disabled; location only" "$tmp/foreign-source.stderr"
+if grep -Fq -- "broken = 123;" "$tmp/foreign-source.stderr"; then
+  echo "foreign source path was read without explicit authority" >&2
+  sed 's/^/| /' "$tmp/foreign-source.stderr" >&2
+  exit 1
+fi
+
 printf 'ok\n'
