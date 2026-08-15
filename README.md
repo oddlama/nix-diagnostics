@@ -185,13 +185,15 @@ producer needs to inspect graph problems before guarding a value:
 inspection = d.report.validate report;
 # inspection.ok
 # inspection.dangling
-# inspection.cycles
+# inspection.cycleWitnesses
 # inspection.issues
 # inspection.unreachable
 ```
 
 `d.report.withValidation report` returns the report with those protocol issues
-added as ordinary root diagnostics.
+added as ordinary root diagnostics. Validation has hard limits for active
+entries, edges, causal depth, and findings; exceeding one produces a blocking
+`diagnostics::graph-limit` issue.
 
 ### Choose a renderer
 

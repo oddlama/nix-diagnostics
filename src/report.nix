@@ -8,6 +8,13 @@ let
   format = "nix-diagnostics";
   version = 1;
 
+  graphLimits = {
+    maxDiagnostics = 2048;
+    maxEdges = 8192;
+    maxDepth = 256;
+    maxIssues = 128;
+  };
+
   equivalent =
     left: right:
     let
@@ -204,7 +211,7 @@ let
               "${requested}" = entry.value;
             };
             ids = state.ids ++ [ requested ];
-            conflicts = state.conflicts;
+            inherit (state) conflicts;
           }
         else if compatible then
           state
@@ -493,30 +500,54 @@ let
   reachableFrom =
     known: roots:
     let
+      maxSteps = graphLimits.maxDiagnostics + graphLimits.maxEdges;
       walk =
         state:
         if state.pending == [ ] then
           state
+        else if
+          state.steps >= maxSteps
+          || builtins.length state.values >= graphLimits.maxDiagnostics
+          || state.edgeCount >= graphLimits.maxEdges
+        then
+          state // { truncated = true; }
         else
           let
             id = builtins.head state.pending;
             remaining = builtins.tail state.pending;
           in
           if builtins.hasAttr id state.seen || !builtins.hasAttr id known then
-            walk (state // { pending = remaining; })
+            walk (
+              state
+              // {
+                pending = remaining;
+                steps = state.steps + 1;
+              }
+            )
           else
+            let
+              references = relationsOf known id;
+              remainingEdges = graphLimits.maxEdges - state.edgeCount;
+              selectedReferences = internal.take remainingEdges references;
+            in
             walk {
-              pending = remaining ++ relationsOf known id;
+              pending = remaining ++ selectedReferences;
               seen = state.seen // {
                 "${id}" = true;
               };
               values = state.values ++ [ id ];
+              steps = state.steps + 1;
+              edgeCount = state.edgeCount + builtins.length selectedReferences;
+              truncated = state.truncated || builtins.length selectedReferences < builtins.length references;
             };
     in
     walk {
       pending = internal.stringsOnly roots;
       seen = { };
       values = [ ];
+      steps = 0;
+      edgeCount = 0;
+      truncated = false;
     };
 
   reachableIds =
@@ -533,28 +564,52 @@ let
       known = report.diagnostics;
       reachable = reachableFrom known report.roots;
       active = reachable.values;
-      relationEdges = internal.concatMap (
-        from:
-        let
-          value = known.${from};
-        in
-        if !builtins.isAttrs value then
-          [ ]
-        else
-          builtins.map (to: {
-            inherit from to;
-            relation = "cause";
-          }) (internal.stringsOnly (value.causes or [ ]))
-          ++ builtins.map (to: {
-            inherit from to;
-            relation = "related";
-          }) (internal.stringsOnly (value.related or [ ]))
-      ) active;
+      rootIds = internal.stringsOnly report.roots;
+      selectedRootIds = internal.take graphLimits.maxEdges rootIds;
       rootEdges = builtins.map (to: {
         from = null;
         inherit to;
         relation = "root";
-      }) (internal.stringsOnly report.roots);
+      }) selectedRootIds;
+      edgeState =
+        builtins.foldl'
+          (
+            state: from:
+            if builtins.length state.edges >= graphLimits.maxEdges then
+              state // { truncated = true; }
+            else
+              let
+                value = known.${from};
+                causes = if builtins.isAttrs value then internal.stringsOnly (value.causes or [ ]) else [ ];
+                related = if builtins.isAttrs value then internal.stringsOnly (value.related or [ ]) else [ ];
+                remaining = graphLimits.maxEdges - builtins.length state.edges;
+                selectedCauses = internal.take remaining causes;
+                remainingAfterCauses = remaining - builtins.length selectedCauses;
+                selectedRelated = internal.take remainingAfterCauses related;
+                newEdges =
+                  builtins.map (to: {
+                    inherit from to;
+                    relation = "cause";
+                  }) selectedCauses
+                  ++ builtins.map (to: {
+                    inherit from to;
+                    relation = "related";
+                  }) selectedRelated;
+              in
+              {
+                edges = state.edges ++ newEdges;
+                truncated =
+                  state.truncated
+                  || builtins.length selectedCauses < builtins.length causes
+                  || builtins.length selectedRelated < builtins.length related;
+              }
+          )
+          {
+            edges = rootEdges;
+            truncated = builtins.length selectedRootIds < builtins.length rootIds;
+          }
+          active;
+      relationEdges = builtins.filter (edge: edge.relation != "root") edgeState.edges;
       dangling = builtins.filter (edge: !builtins.hasAttr edge.to known) (rootEdges ++ relationEdges);
       neighbors =
         id:
@@ -569,12 +624,17 @@ let
           cycleStart = internal.indexOf id stack;
         in
         if cycleStart != null then
-          state
-          // {
-            cycles = state.cycles ++ [
-              (internal.sublist cycleStart (builtins.length stack - cycleStart) stack ++ [ id ])
-            ];
-          }
+          if builtins.length state.cycles >= graphLimits.maxIssues then
+            state // { issueLimitReached = true; }
+          else
+            state
+            // {
+              cycles = state.cycles ++ [
+                (internal.sublist cycleStart (builtins.length stack - cycleStart) stack ++ [ id ])
+              ];
+            }
+        else if builtins.length stack >= graphLimits.maxDepth then
+          state // { depthLimitReached = true; }
         else if builtins.hasAttr id state.done || !builtins.hasAttr id known then
           state
         else
@@ -592,6 +652,8 @@ let
       traversed = builtins.foldl' (state: id: walk state [ ] id) {
         done = { };
         cycles = [ ];
+        depthLimitReached = false;
+        issueLimitReached = false;
       } active;
       unreachable = builtins.filter (id: !builtins.hasAttr id reachable.seen) (builtins.attrNames known);
       issueForDangling =
@@ -626,12 +688,41 @@ let
             };
           }
         );
-      issues = builtins.map issueForDangling dangling ++ builtins.map issueForCycle traversed.cycles;
+      rawIssues = builtins.map issueForDangling dangling ++ builtins.map issueForCycle traversed.cycles;
+      limitsReached =
+        reachable.truncated
+        || edgeState.truncated
+        || traversed.depthLimitReached
+        || traversed.issueLimitReached
+        || builtins.length rawIssues > graphLimits.maxIssues;
+      graphLimitIssue =
+        let
+          data = {
+            kind = "graph-limit";
+            reachableTruncated = reachable.truncated;
+            edgesTruncated = edgeState.truncated;
+            depthTruncated = traversed.depthLimitReached;
+            issuesTruncated = traversed.issueLimitReached || builtins.length rawIssues > graphLimits.maxIssues;
+            inherit graphLimits;
+          };
+          id = "protocol-${fingerprint "graph-limit" "validation" data}";
+        in
+        diagnostic.identify id (
+          diagnostic.error {
+            code = "diagnostics::graph-limit";
+            message = "diagnostic graph exceeds validation safety limits";
+            data.diagnostics = data;
+          }
+        );
+      findingLimit = graphLimits.maxIssues - (if limitsReached then 1 else 0);
+      issues =
+        internal.take findingLimit rawIssues ++ (if limitsReached then [ graphLimitIssue ] else [ ]);
     in
     {
       ok = issues == [ ];
       inherit dangling issues unreachable;
-      inherit (traversed) cycles;
+      cycleWitnesses = traversed.cycles;
+      truncated = limitsReached;
     };
 
   validationReport = report: fromList (graphInspection report).issues;
@@ -701,9 +792,9 @@ let
       matchingRoots = builtins.filter (
         root:
         builtins.hasAttr root normalized.diagnostics
-        && builtins.any (hasSeverity severity normalized.diagnostics) (
-          (reachableFrom normalized.diagnostics [ root ]).values
-        )
+        &&
+          builtins.any (hasSeverity severity normalized.diagnostics)
+            (reachableFrom normalized.diagnostics [ root ]).values
       ) (internal.stringsOnly normalized.roots);
     in
     if matchingRoots != [ ] then matchingRoots else idsBySeverity severity normalized;
@@ -727,6 +818,7 @@ in
     format
     fromList
     fromWire
+    graphLimits
     hasErrors
     hasWarnings
     idsBySeverity

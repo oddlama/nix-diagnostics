@@ -232,8 +232,9 @@ diagnostics rather than trusted marker values.
 
 Structural normalization does not eagerly reject dangling IDs because partial
 reports may be combined with the diagnostics they reference. At a closed
-boundary, `report.validate` detects dangling active roots/edges and causal cycles;
-`report.withValidation` turns those findings into ordinary protocol diagnostics,
+boundary, `report.validate` detects dangling active roots/edges and returns causal
+cycle witnesses; it need not enumerate every elementary cycle. `report.withValidation`
+turns those findings into ordinary protocol diagnostics,
 and `guard` applies that validation automatically. Renderers independently retain
 missing-edge, cycle, and depth guards for malformed foreign reports.
 
@@ -525,7 +526,12 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
 }
 ```
 
-Limits prevent a large invalid graph or generated source from flooding an error.
+Graph validation is also bounded by exported hard limits for active diagnostics,
+edges, causal depth, and findings. Reaching a limit produces a blocking
+`diagnostics::graph-limit` issue instead of allowing validation itself to exhaust
+the evaluator.
+
+Renderer limits prevent a large invalid graph or generated source from flooding an error.
 Options are type-checked and clamped to hard safety ceilings. The source window is
 shifted when necessary so a line cap never removes the labeled line, long lines
 are clipped around the labeled column, and truncated collections/source windows

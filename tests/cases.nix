@@ -387,6 +387,22 @@ let
   ];
   danglingInspection = d.report.validate danglingReport;
   danglingValidated = d.report.withValidation danglingReport;
+
+  deepGraphReport = d.report.make {
+    diagnostics = builtins.genList (
+      index:
+      d.error {
+        id = "deep-${toString index}";
+        code = "test.deep";
+        message = "deep diagnostic ${toString index}";
+        causes =
+          if index + 1 < d.report.graphLimits.maxDepth + 2 then [ "deep-${toString (index + 1)}" ] else [ ];
+      }
+    ) (d.report.graphLimits.maxDepth + 2);
+    roots = [ "deep-0" ];
+  };
+  deepGraphInspection = d.report.validate deepGraphReport;
+
   danglingWarningGuard = builtins.tryEval (
     d.guard {
       report = d.report.fromList [
@@ -824,7 +840,7 @@ in
     name = "graph validation reports causal cycles structurally";
     ok =
       !cyclicInspection.ok
-      && builtins.length cyclicInspection.cycles == 1
+      && builtins.length cyclicInspection.cycleWitnesses == 1
       && (builtins.head cyclicInspection.issues).code == "diagnostics::causal-cycle";
   }
   {
@@ -837,6 +853,13 @@ in
   {
     name = "guard treats invalid warning graphs as protocol errors";
     ok = !danglingWarningGuard.success;
+  }
+  {
+    name = "graph validation stops at explicit safety limits";
+    ok =
+      !deepGraphInspection.ok
+      && deepGraphInspection.truncated
+      && builtins.any (issue: issue.code == "diagnostics::graph-limit") deepGraphInspection.issues;
   }
   {
     name = "renderer reports omitted diagnostics when limited";
@@ -911,7 +934,7 @@ in
   }
   {
     name = "cycles made only from related edges are valid";
-    ok = relatedCycleInspection.ok && relatedCycleInspection.cycles == [ ];
+    ok = relatedCycleInspection.ok && relatedCycleInspection.cycleWitnesses == [ ];
   }
   {
     name = "foreign label admission isolates malformed labels";
