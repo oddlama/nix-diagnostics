@@ -241,6 +241,7 @@ let
       report,
       label,
       options,
+      loadedSources ? { },
     }:
     let
       sourceId = label.source or "<missing-source>";
@@ -259,7 +260,7 @@ let
         && (label.snippets or "inherit") != "location-only";
       loaded =
         if snippetAllowed then
-          load options source
+          loadedSources.${sourceId} or (load options source)
         else
           {
             available = false;
@@ -361,6 +362,7 @@ let
       report,
       label,
       options,
+      loadedSources ? { },
     }:
     let
       sourceId = label.source or "<missing-source>";
@@ -379,7 +381,7 @@ let
         && (label.snippets or "inherit") != "location-only";
       loaded =
         if snippetAllowed then
-          load options source
+          loadedSources.${sourceId} or (load options source)
         else
           {
             available = false;
@@ -423,6 +425,7 @@ let
       report,
       label,
       options,
+      ...
     }:
     let
       sourceId = label.source or "<missing-source>";

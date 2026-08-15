@@ -142,6 +142,7 @@ let
       report,
       options,
       id,
+      loadedSources ? { },
       depth ? 0,
       visited ? { },
       topLevel ? false,
@@ -166,7 +167,7 @@ let
           let
             attempted = internal.forceTry (
               sourceRenderer.render {
-                inherit report options;
+                inherit report options loadedSources;
                 label = value;
               }
             );
@@ -205,7 +206,7 @@ let
           cause:
           "caused by:\n"
           + internal.indent "  " (renderDiagnostic {
-            inherit report options;
+            inherit report options loadedSources;
             id = internal.safeString "<invalid-reference>" cause;
             depth = depth + 1;
             visited = nextVisited;
@@ -215,7 +216,7 @@ let
           item:
           "related:\n"
           + internal.indent "  " (renderDiagnostic {
-            inherit report options;
+            inherit report options loadedSources;
             id = internal.safeString "<invalid-reference>" item;
             depth = depth + 1;
             visited = nextVisited;
@@ -250,10 +251,11 @@ let
       options = normalizeOptions profile overrides;
       requested = selectRootIds options report;
       selected = internal.take options.maxDiagnostics requested;
+      loadedSources = internal.mapAttrs (_: sourceRenderer.load options) report.sources;
       rendered = builtins.genList (
         index:
         renderDiagnostic {
-          inherit report options;
+          inherit report options loadedSources;
           id = internal.safeString "<invalid-root>" (builtins.elemAt selected index);
           topLevel = options.throwStyle && index == 0;
         }
