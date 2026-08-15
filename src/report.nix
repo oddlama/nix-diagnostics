@@ -278,6 +278,22 @@ let
     else
       [ ];
 
+  invalidRootIssue =
+    let
+      data = {
+        kind = "invalid-root-id";
+        maximumBytes = 256;
+      };
+      id = "protocol-${fingerprint "invalid-id" "root" data}";
+    in
+    diagnostic.identify id (
+      diagnostic.error {
+        code = "diagnostics::invalid-id";
+        message = "report roots contain an empty, oversized, or non-string ID";
+        data.diagnostics = data;
+      }
+    );
+
   conflictIssue =
     conflict:
     let
@@ -307,14 +323,20 @@ let
         normalizeSourceEntries (specification.sources or { }) ++ collectSourceEntries inputDiagnostics
       );
       conflicts = internal.attrValues assigned.conflicts ++ internal.attrValues sourceAssigned.conflicts;
-      issues = builtins.map conflictIssue conflicts;
-      issueAssigned = assignEntries "diagnostic" (normalizeDiagnostics issues);
       explicitRoots = specification.roots or null;
+      validExplicitRoots = if builtins.isList explicitRoots then internal.idsOnly explicitRoots else [ ];
+      invalidExplicitRoots =
+        builtins.isList explicitRoots
+        && builtins.length validExplicitRoots != builtins.length explicitRoots;
+      issues =
+        builtins.map conflictIssue conflicts
+        ++ (if invalidExplicitRoots then [ invalidRootIssue ] else [ ]);
+      issueAssigned = assignEntries "diagnostic" (normalizeDiagnostics issues);
       requestedRoots =
         if explicitRoots == null || !builtins.isList explicitRoots then
           assigned.ids
         else
-          internal.idsOnly explicitRoots;
+          validExplicitRoots;
       roots = internal.unique (requestedRoots ++ issueAssigned.ids);
       safeSources = builtins.foldl' (
         values: conflict:

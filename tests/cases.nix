@@ -1069,6 +1069,28 @@ in
       ]).roots == [ "diagnostic-0" ];
   }
   {
+    name = "invalid explicit native roots become protocol diagnostics";
+    ok =
+      let
+        report = d.report.make {
+          diagnostics = [
+            (d.warning {
+              id = "valid";
+              message = "otherwise valid";
+            })
+          ];
+          roots = [ "" ];
+        };
+      in
+      contains "[diagnostics::invalid-id]" (d.render.compact report)
+      && !(builtins.tryEval (
+        d.guard {
+          inherit report;
+          value = true;
+        }
+      )).success;
+  }
+  {
     name = "wire admission rejects oversized report-local IDs";
     ok =
       let
