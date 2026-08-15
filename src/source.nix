@@ -107,10 +107,11 @@ let
 
   normalize =
     value:
-    if builtins.isAttrs value && (value.__nixDiagnosticsSource or false) then
-      value
-    else if builtins.isAttrs value then
-      make value
+    let
+      attempted = builtins.tryEval value;
+    in
+    if attempted.success && builtins.isAttrs attempted.value then
+      make attempted.value
     else
       locationOnly "<invalid source>";
 

@@ -169,9 +169,11 @@ report = d.report.combine [
 ];
 ```
 
-Compatible source and diagnostic entries are deduplicated. Conflicting
-report-local IDs are renamed deterministically, and known references are rewritten
-to match. If a producer needs to inspect graph problems before guarding a value:
+Compatible source and diagnostic entries are deduplicated. Conflicting IDs inside
+one report are rejected because their references are ambiguous. When combining
+separate reports, report scope makes that ambiguity resolvable: conflicting IDs
+are renamed deterministically and known references are rewritten to match. If a
+producer needs to inspect graph problems before guarding a value:
 
 ```nix
 inspection = d.report.validate report;

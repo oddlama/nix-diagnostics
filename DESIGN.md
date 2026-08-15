@@ -220,7 +220,9 @@ This permits:
 A simple `reports.fromList` helper may assign positional report-local IDs when no
 edges are needed. Semantic producers such as Quiver should assign stable IDs from
 the producing validator/rule invocation, subject, code, and local ordinal. A
-message string is never identity.
+message string is never identity. Conflicting explicit IDs inside one report are
+protocol errors: unlike report combination, there is no enclosing scope which can
+unambiguously rewrite references to one of the duplicate entries.
 
 Structural normalization does not eagerly reject dangling IDs because partial
 reports may be combined with the diagnostics they reference. At a closed

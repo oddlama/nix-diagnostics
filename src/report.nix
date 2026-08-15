@@ -187,11 +187,47 @@ let
       }
       entries;
 
-  collectSources =
+  assignEntriesStrict =
+    namespace: entries:
+    builtins.foldl'
+      (
+        state: entry:
+        let
+          requested = entry.id;
+          present = builtins.hasAttr requested state.values;
+          compatible = present && equivalent state.values.${requested} entry.value;
+        in
+        if !present then
+          {
+            values = state.values // {
+              "${requested}" = entry.value;
+            };
+            ids = state.ids ++ [ requested ];
+            conflicts = state.conflicts;
+          }
+        else if compatible then
+          state
+        else
+          state
+          // {
+            conflicts = state.conflicts // {
+              "${requested}" = {
+                inherit namespace;
+                id = requested;
+              };
+            };
+          }
+      )
+      {
+        values = { };
+        ids = [ ];
+        conflicts = { };
+      }
+      entries;
+
+  collectSourceEntries =
     diagnostics:
-    (assignEntries "source" (
-      internal.concatMap (item: builtins.map sourceEntry (diagnostic.sources item)) diagnostics
-    )).values;
+    internal.concatMap (item: builtins.map sourceEntry (diagnostic.sources item)) diagnostics;
 
   normalizeDiagnostics =
     values:
@@ -208,34 +244,47 @@ let
       }
     ) (builtins.length values);
 
-  normalizeSources =
+  normalizeSourceEntries =
     values:
     if builtins.isList values then
-      (assignEntries "source" (builtins.map sourceEntry values)).values
+      builtins.map sourceEntry values
     else if builtins.isAttrs values then
-      internal.mapAttrs (
-        id: value:
+      builtins.map (
+        id:
         let
+          value = values.${id};
           attempted = builtins.tryEval value;
+          fallback = source.wire (source.locationOnly id);
+          normalized = internal.jsonSafe fallback (
+            if attempted.success && builtins.isAttrs attempted.value then
+              source.wire (attempted.value // { inherit id; })
+            else
+              fallback
+          );
         in
-        internal.jsonSafe (source.wire (source.locationOnly id)) (
-          if
-            attempted.success
-            && builtins.isAttrs attempted.value
-            && (attempted.value.__nixDiagnosticsSource or false)
-          then
-            source.wire attempted.value
-          else if attempted.success && builtins.isAttrs attempted.value then
-            removeAttrs attempted.value [
-              "__nixDiagnosticsSource"
-              "id"
-            ]
-          else
-            source.wire (source.locationOnly id)
-        )
-      ) values
+        {
+          inherit id;
+          value = normalized;
+        }
+      ) (builtins.attrNames values)
     else
-      { };
+      [ ];
+
+  conflictIssue =
+    conflict:
+    let
+      id = "protocol-${fingerprint "duplicate-id" conflict.id conflict}";
+    in
+    diagnostic.identify id (
+      diagnostic.error {
+        code = "diagnostics::duplicate-id";
+        message = "conflicting ${conflict.namespace} entries use report-local ID `${conflict.id}`";
+        data.diagnostics = {
+          kind = "duplicate-id";
+          inherit (conflict) id namespace;
+        };
+      }
+    );
 
   make =
     specification:
@@ -245,18 +294,32 @@ let
           specification.diagnostics or [ ]
         else
           [ ];
-      assigned = assignEntries "diagnostic" (normalizeDiagnostics inputDiagnostics);
+      assigned = assignEntriesStrict "diagnostic" (normalizeDiagnostics inputDiagnostics);
+      sourceAssigned = assignEntriesStrict "source" (
+        normalizeSourceEntries (specification.sources or { }) ++ collectSourceEntries inputDiagnostics
+      );
+      conflicts = internal.attrValues assigned.conflicts ++ internal.attrValues sourceAssigned.conflicts;
+      issues = builtins.map conflictIssue conflicts;
+      issueAssigned = assignEntries "diagnostic" (normalizeDiagnostics issues);
       explicitRoots = specification.roots or null;
-      roots =
+      requestedRoots =
         if explicitRoots == null || !builtins.isList explicitRoots then
-          internal.unique assigned.ids
+          assigned.ids
         else
-          internal.unique (internal.stringsOnly explicitRoots);
+          internal.stringsOnly explicitRoots;
+      roots = internal.unique (requestedRoots ++ issueAssigned.ids);
+      safeSources = builtins.foldl' (
+        values: conflict:
+        if conflict.namespace == "source" then
+          values // { "${conflict.id}" = source.wire (source.locationOnly conflict.id); }
+        else
+          values
+      ) sourceAssigned.values conflicts;
     in
     {
       inherit format version roots;
-      sources = normalizeSources (specification.sources or { }) // collectSources inputDiagnostics;
-      diagnostics = assigned.values;
+      sources = safeSources;
+      diagnostics = assigned.values // issueAssigned.values;
     };
 
   fromList = diagnostics: make { inherit diagnostics; };

@@ -392,6 +392,90 @@ let
     firstCollidingReport
   ];
 
+  duplicateDiagnosticReport = d.report.fromList [
+    (d.warning {
+      id = "duplicate";
+      code = "test.duplicate-first";
+      message = "first definition";
+    })
+    (d.warning {
+      id = "duplicate";
+      code = "test.duplicate-second";
+      message = "second definition";
+    })
+  ];
+  duplicateDiagnosticRendered = d.render.compact duplicateDiagnosticReport;
+
+  duplicateSourceOne = d.source.inline {
+    id = "duplicate-source";
+    name = "first-source.nix";
+    content = "first secret-ish content\n";
+  };
+  duplicateSourceTwo = d.source.inline {
+    id = "duplicate-source";
+    name = "second-source.nix";
+    content = "second secret-ish content\n";
+  };
+  duplicateSourceReport = d.report.fromList [
+    (
+      d.warning {
+        id = "source-user-one";
+        code = "test.source-one";
+        message = "first source user";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = duplicateSourceOne;
+          span = d.span.point {
+            line = 1;
+            column = 1;
+          };
+        }
+      )
+    )
+    (
+      d.warning {
+        id = "source-user-two";
+        code = "test.source-two";
+        message = "second source user";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = duplicateSourceTwo;
+          span = d.span.point {
+            line = 1;
+            column = 1;
+          };
+        }
+      )
+    )
+  ];
+  duplicateSourceRendered = d.render.default duplicateSourceReport;
+
+  forgedSourceReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.forged-source";
+        message = "forged source marker";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = {
+            __nixDiagnosticsSource = true;
+            id = "forged";
+            name = "forged.nix";
+            content = _: "not JSON";
+            origin.callback = _: true;
+          };
+          span = d.span.point {
+            line = 1;
+            column = 1;
+          };
+        }
+      )
+    )
+  ];
+
   collidingGraphReport =
     suffix:
     d.report.make {
@@ -686,6 +770,28 @@ in
       compatibleCombined.roots == [ "shared-diagnostic" ]
       && builtins.length (builtins.attrNames compatibleCombined.diagnostics) == 1
       && builtins.length (builtins.attrNames compatibleCombined.sources) == 1;
+  }
+  {
+    name = "conflicting diagnostic IDs are rejected within one report";
+    ok =
+      contains "[diagnostics::duplicate-id]" duplicateDiagnosticRendered
+      && contains "first definition" duplicateDiagnosticRendered
+      && !contains "second definition" duplicateDiagnosticRendered;
+  }
+  {
+    name = "conflicting source IDs never render either source body";
+    ok =
+      contains "[diagnostics::duplicate-id]" duplicateSourceRendered
+      && !contains "first secret-ish content" duplicateSourceRendered
+      && !contains "second secret-ish content" duplicateSourceRendered
+      && duplicateSourceReport.sources."duplicate-source".content == null;
+  }
+  {
+    name = "forged source markers cannot bypass JSON normalization";
+    ok =
+      builtins.isString (builtins.toJSON forgedSourceReport)
+      && forgedSourceReport.sources.forged.content == null
+      && forgedSourceReport.sources.forged.origin == { kind = "virtual"; };
   }
   {
     name = "cycles made only from related edges are valid";
