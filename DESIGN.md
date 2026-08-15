@@ -527,6 +527,7 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
   maxNotesPerDiagnostic = 16;
   maxSourceLines = 12;
   maxLineBytes = 240;
+  maxTextBytes = 2048;
   emitWarnings = true;
   emitAdvice = false;
 }
@@ -538,7 +539,9 @@ edges, causal depth, and findings. Reaching a limit produces a blocking
 the evaluator.
 
 Renderer limits prevent a large invalid graph or generated source from flooding an error.
-Options are type-checked and clamped to hard safety ceilings. The source window is
+Options are type-checked and clamped to hard safety ceilings. Messages, codes,
+notes, help, context, suggestion summaries, URLs, and label text have individual
+byte limits in addition to collection limits. The source window is
 shifted when necessary so a line cap never removes the labeled line, long lines
 are clipped around the labeled column, and truncated collections/source windows
 state how many entries were omitted.

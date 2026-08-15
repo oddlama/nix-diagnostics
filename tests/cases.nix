@@ -398,6 +398,28 @@ let
     maxNotesPerDiagnostic = 2;
   } boundedCollectionsReport;
 
+  hugeText = builtins.concatStringsSep "" (builtins.genList (_: "y") 10000);
+  hugeTextReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.huge-text";
+        message = hugeText;
+        notes = [ hugeText ];
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = firstSource;
+          span = d.span.point {
+            line = 1;
+            column = 1;
+          };
+          message = hugeText;
+        }
+      )
+    )
+  ];
+  hugeTextRendered = d.render.custom { maxTextBytes = 64; } hugeTextReport;
+
   malformedReport = {
     format = "nix-diagnostics";
     version = 1;
@@ -886,6 +908,13 @@ in
       && contains "note 1" boundedCollectionsRendered
       && !contains "note 2" boundedCollectionsRendered
       && contains "3 additional notes omitted" boundedCollectionsRendered;
+  }
+  {
+    name = "individual diagnostic and label texts are bounded";
+    ok =
+      builtins.stringLength hugeTextRendered < 1000
+      && contains "..." hugeTextRendered
+      && !contains hugeText hugeTextRendered;
   }
   {
     name = "custom renderer options are normalized and clamped";

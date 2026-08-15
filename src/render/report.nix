@@ -70,6 +70,7 @@ let
       );
       maxSourceLines = boundedInt 1 1000 base.maxSourceLines (raw.maxSourceLines or base.maxSourceLines);
       maxLineBytes = boundedInt 16 16384 base.maxLineBytes (raw.maxLineBytes or base.maxLineBytes);
+      maxTextBytes = boundedInt 32 16384 base.maxTextBytes (raw.maxTextBytes or base.maxTextBytes);
       maxUnderline = boundedInt 1 1000 base.maxUnderline (raw.maxUnderline or base.maxUnderline);
       emitWarnings = internal.safeBool base.emitWarnings (raw.emitWarnings or base.emitWarnings);
       emitAdvice = internal.safeBool base.emitAdvice (raw.emitAdvice or base.emitAdvice);
@@ -97,12 +98,23 @@ let
     noun: count:
     if count == 0 then [ ] else [ "  = note: ${toString count} additional ${noun} omitted" ];
 
+  truncateText =
+    options: fallback: value:
+    let
+      safe = internal.safeString fallback value;
+      size = builtins.stringLength safe;
+    in
+    if size <= options.maxTextBytes then
+      safe
+    else
+      builtins.substring 0 (options.maxTextBytes - 3) safe + "...";
+
   headline =
     options: topLevel: diagnostic:
     let
       severity = internal.safeString "error" (diagnostic.severity or "error");
-      code = internal.safeString "diagnostics::uncoded" (diagnostic.code or "diagnostics::uncoded");
-      message = internal.safeString "invalid diagnostic message" (
+      code = truncateText options "diagnostics::uncoded" (diagnostic.code or "diagnostics::uncoded");
+      message = truncateText options "invalid diagnostic message" (
         diagnostic.message or "invalid diagnostic message"
       );
       codeSuffix = if code == "" then "" else "[${code}]";
@@ -113,15 +125,17 @@ let
       "${severity}${codeSuffix}: ${message}";
 
   renderSuggestion =
-    suggestion:
+    options: suggestion:
     if builtins.isAttrs suggestion then
       "  = suggestion: ${
-          internal.safeString "suggested change" (suggestion.message or "suggested change")
+          truncateText options "suggested change" (suggestion.message or "suggested change")
         }"
     else
       "  = suggestion: suggested change";
 
-  renderText = kind: value: "  = ${kind}: ${internal.safeString "invalid ${kind}" value}";
+  renderText =
+    options: kind: value:
+    "  = ${kind}: ${truncateText options "invalid ${kind}" value}";
 
   renderDiagnostic =
     {
@@ -160,13 +174,17 @@ let
           if attempted.success then attempted.value else "  --> <source>\n     = label rendering unavailable"
         ) boundedLabels.selected;
         boundedNotes = bound options.maxNotesPerDiagnostic (diagnostic.notes or [ ]);
-        notes = builtins.map (renderText "note") boundedNotes.selected;
+        notes = builtins.map (renderText options "note") boundedNotes.selected;
         boundedHelp = bound options.maxHelpPerDiagnostic (diagnostic.help or [ ]);
-        help = builtins.map (renderText "help") boundedHelp.selected;
+        help = builtins.map (renderText options "help") boundedHelp.selected;
         safeUrl = internal.safeString null (diagnostic.url or null);
-        url = if safeUrl == null then [ ] else [ "  = more information: ${safeUrl}" ];
+        url =
+          if safeUrl == null then
+            [ ]
+          else
+            [ "  = more information: ${truncateText options "invalid URL" safeUrl}" ];
         boundedSuggestions = bound options.maxSuggestionsPerDiagnostic (diagnostic.suggestions or [ ]);
-        suggestions = builtins.map renderSuggestion boundedSuggestions.selected;
+        suggestions = builtins.map (renderSuggestion options) boundedSuggestions.selected;
         boundedContexts = bound options.maxContextsPerDiagnostic (diagnostic.context or [ ]);
         contexts = internal.concatMap (
           value:
@@ -175,7 +193,10 @@ let
             nested = if builtins.isAttrs value then internal.safeString null (value.message or null) else null;
             message = if direct != null then direct else nested;
           in
-          if message == null then [ ] else [ "  = context: ${message}" ]
+          if message == null then
+            [ ]
+          else
+            [ "  = context: ${truncateText options "invalid context" message}" ]
         ) boundedContexts.selected;
         boundedCauses = bound options.maxRelationsPerDiagnostic (diagnostic.causes or [ ]);
         remainingRelations = options.maxRelationsPerDiagnostic - builtins.length boundedCauses.selected;

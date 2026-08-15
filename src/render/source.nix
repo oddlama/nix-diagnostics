@@ -209,6 +209,17 @@ let
         focus = builtins.stringLength prefix + relativeFocus;
       };
 
+  truncateText =
+    options: value:
+    let
+      safe = internal.safeString null value;
+      size = if safe == null then 0 else builtins.stringLength safe;
+    in
+    if safe == null || size <= options.maxTextBytes then
+      safe
+    else
+      builtins.substring 0 (options.maxTextBytes - 3) safe + "...";
+
   locationText =
     source: location: span:
     let
@@ -260,7 +271,7 @@ let
       effectiveLocation = if location != null then location else rawLocation;
       chars = characters options.charset;
       header = "  ${chars.arrow} ${locationText source effectiveLocation (label.span or { })}";
-      message = internal.safeString null (label.message or null);
+      message = truncateText options (label.message or null);
       lines = if loaded.available then internal.splitLines loaded.content else [ ];
       start = if effectiveLocation == null then null else effectiveLocation.start;
       validLine =
@@ -386,7 +397,7 @@ let
     + (if snippetAllowed && !loaded.available then "\nSource: ${unavailableNote loaded}" else "")
     + (
       let
-        message = internal.safeString null (label.message or null);
+        message = truncateText options (label.message or null);
       in
       if message == null then "" else "\nLabel: ${message}"
     );
@@ -395,7 +406,7 @@ let
     {
       report,
       label,
-      ...
+      options,
     }:
     let
       sourceId = label.source or "<missing-source>";
@@ -405,7 +416,7 @@ let
     "at ${locationText source location (label.span or { })}"
     + (
       let
-        message = internal.safeString null (label.message or null);
+        message = truncateText options (label.message or null);
       in
       if message == null then "" else ": ${message}"
     );

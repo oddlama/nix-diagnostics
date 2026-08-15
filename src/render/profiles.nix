@@ -16,6 +16,7 @@ let
     maxContextsPerDiagnostic = 16;
     maxSourceLines = 12;
     maxLineBytes = 240;
+    maxTextBytes = 2048;
     maxUnderline = 80;
     emitWarnings = true;
     emitAdvice = false;

@@ -239,6 +239,7 @@ d.render.custom {
   maxLabelsPerDiagnostic = 20;
   maxSourceLines = 20;
   maxLineBytes = 300;
+  maxTextBytes = 2048;
   sourceLoading = "embedded-only"; # or "declared-files"
 } report
 ```
