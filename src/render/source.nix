@@ -14,7 +14,7 @@ let
             value = embedded;
             reason = null;
           }
-        else if path != null && fileLoadingAllowed then
+        else if path != null && fileLoadingAllowed && builtins.pathExists path then
           internal.forceTry (builtins.readFile path)
           // {
             reason = "unavailable";
@@ -23,7 +23,7 @@ let
           {
             success = false;
             value = null;
-            reason = if path != null then "loading-disabled" else "unavailable";
+            reason = if path != null && !fileLoadingAllowed then "loading-disabled" else "unavailable";
           };
       expectedHash = internal.safeString null (source.hash or null);
       actualHash =
@@ -278,9 +278,18 @@ let
         loaded.available && start != null && start.line >= 1 && start.line <= builtins.length lines;
     in
     if !validLine then
+      let
+        sourceNote =
+          if !snippetAllowed then
+            null
+          else if !loaded.available then
+            unavailableNote loaded
+          else
+            "source span is out of bounds; location only";
+      in
       header
       + (if message == null then "" else "\n     = ${message}")
-      + (if snippetAllowed && !loaded.available then "\n     = ${unavailableNote loaded}" else "")
+      + (if sourceNote == null then "" else "\n     = ${sourceNote}")
     else
       let
         requestedStart = internal.max 1 (start.line - options.contextLines);
@@ -394,7 +403,14 @@ let
       else
         ""
     )
-    + (if snippetAllowed && !loaded.available then "\nSource: ${unavailableNote loaded}" else "")
+    + (
+      if !snippetAllowed || hasLine then
+        ""
+      else if !loaded.available then
+        "\nSource: ${unavailableNote loaded}"
+      else
+        "\nSource: source span is out of bounds; location only"
+    )
     + (
       let
         message = truncateText options (label.message or null);

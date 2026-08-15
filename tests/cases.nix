@@ -175,6 +175,46 @@ let
   ];
   staleSourceRendered = d.render.default staleSourceReport;
 
+  missingSource = d.source.file {
+    path = "${./fixtures}/definitely-missing.nix";
+    name = "missing.nix";
+  };
+  missingSourceReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.missing-source";
+        message = "missing source";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = missingSource;
+          span = d.span.point {
+            line = 2;
+            column = 1;
+          };
+        }
+      )
+    )
+  ];
+
+  outOfBoundsReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.out-of-bounds";
+        message = "out of bounds";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = firstSource;
+          span = d.span.point {
+            line = 99;
+            column = 1;
+          };
+        }
+      )
+    )
+  ];
+
   cause =
     d.error {
       code = "test.root";
@@ -824,6 +864,18 @@ in
     ok =
       contains "source hash mismatch" staleSourceRendered
       && !contains "staleContent = true;" staleSourceRendered;
+  }
+  {
+    name = "missing file sources degrade to their location";
+    ok =
+      contains "missing.nix:2:1" (d.render.default missingSourceReport)
+      && contains "source unavailable; location only" (d.render.default missingSourceReport);
+  }
+  {
+    name = "out-of-bounds spans are explained without masking diagnostics";
+    ok =
+      contains "first.nix:99:1" (d.render.default outOfBoundsReport)
+      && contains "source span is out of bounds" (d.render.default outOfBoundsReport);
   }
   {
     name = "causal graph renders causes";
