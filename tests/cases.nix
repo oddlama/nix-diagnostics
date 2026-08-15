@@ -702,6 +702,36 @@ let
     )
   ];
 
+  structuredSuggestion = d.suggestion.make {
+    message = "replace it";
+    applicability = "definitely";
+    edits = [
+      {
+        source = firstSource;
+        span = d.span.range {
+          start = {
+            line = 1;
+            column = 1;
+          };
+          end = {
+            line = 1;
+            column = 2;
+          };
+        };
+        replacement = "fixed";
+        expectedHash = builtins.hashString "sha256" "first = bad;\n";
+      }
+      (_: true)
+    ];
+  };
+  structuredSuggestionReport = d.report.fromList [
+    (d.error {
+      code = "test.suggestion";
+      message = "structured suggestion";
+      suggestions = [ structuredSuggestion ];
+    })
+  ];
+
   unsafePayloadReport = d.report.fromList [
     (d.error {
       code = "test.unsafe-data";
@@ -1011,6 +1041,15 @@ in
       contains "crlf.txt:2:1" (d.render.default crlfReport)
       && contains "2 │ bc" (d.render.default crlfReport)
       && !contains "\r" (d.render.default crlfReport);
+  }
+  {
+    name = "structured suggestions normalize applicability and edits";
+    ok =
+      structuredSuggestion.applicability == "manual"
+      && builtins.length structuredSuggestion.edits == 1
+      && (builtins.head structuredSuggestion.edits).source == firstSource.id
+      && (builtins.head structuredSuggestion.edits).replacement == "fixed"
+      && builtins.isString (builtins.toJSON structuredSuggestionReport);
   }
   {
     name = "non-JSON extension values are dropped during normalization";

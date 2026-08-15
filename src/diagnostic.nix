@@ -1,4 +1,8 @@
-{ internal, label }:
+{
+  internal,
+  label,
+  suggestion,
+}:
 let
   validSeverities = [
     "error"
@@ -38,10 +42,16 @@ let
       suggestions =
         let
           attempted = builtins.tryEval (attrs.suggestions or [ ]);
+          values = if attempted.success && builtins.isList attempted.value then attempted.value else [ ];
+          valid = builtins.filter (
+            value:
+            let
+              item = builtins.tryEval value;
+            in
+            item.success && builtins.isAttrs item.value
+          ) values;
         in
-        internal.jsonSafe [ ] (
-          if attempted.success && builtins.isList attempted.value then attempted.value else [ ]
-        );
+        builtins.map suggestion.normalize valid;
       tags = internal.stringsOnly (attrs.tags or [ ]);
       context =
         let
@@ -76,7 +86,7 @@ let
   withHelp = value: append "help" value;
   withNote = value: append "notes" value;
   withTag = value: append "tags" value;
-  withSuggestion = value: append "suggestions" value;
+  withSuggestion = value: append "suggestions" (suggestion.normalize value);
   withContext = value: append "context" value;
   withCauseId = value: append "causes" value;
   withRelatedId = value: append "related" value;

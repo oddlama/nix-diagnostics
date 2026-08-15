@@ -128,6 +128,35 @@ sensitive data. A declared SHA-256 content hash is verified before an excerpt is
 shown; stale content degrades to its location instead of presenting the wrong
 line.
 
+### Add a structured suggestion
+
+Suggestions remain useful data even though the pure-Nix renderer currently shows
+only their summary:
+
+```nix
+suggestion = d.suggestion.make {
+  message = "select this provider explicitly";
+  applicability = "manual"; # machine | maybe | manual
+  edits = [
+    (d.suggestion.edit {
+      source = source;
+      span = d.span.range {
+        start = { line = 2; column = 3; };
+        end = { line = 2; column = 7; };
+      };
+      replacement = "local";
+      expectedHash = source.hash;
+    })
+  ];
+};
+
+problem = problem |> d.diagnostic.withSuggestion suggestion;
+```
+
+Source descriptors become report-local source IDs, spans are normalized, invalid
+applicability values become `manual`, and malformed edits are discarded. An
+editing tool must verify `expectedHash` before applying an edit.
+
 ### Guard a value
 
 Use `guard` at the boundary where accumulated diagnostics should become visible
@@ -232,6 +261,7 @@ The current public surface is grouped into a few small namespaces:
 - `source.file`, `source.inline`, `source.generated`, and `source.locationOnly`
 - `span.point`, `span.range`, `span.bytes`, and `span.locationFromAttr`
 - `label.primary`, `label.secondary`, and `label.atAttr`
+- `suggestion.make` and `suggestion.edit`
 - `report.make`, `report.fromList`, `report.fromWire`, `report.combine`, and graph
   validation helpers
 - `render.default`, `render.ascii`, `render.narrated`, `render.compact`, and

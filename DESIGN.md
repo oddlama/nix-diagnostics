@@ -273,8 +273,8 @@ Do not flatten these relations into one preformatted string.
 
 ### 3.4 Suggestions and edits
 
-The protocol should reserve a structured suggestion form early even if automatic
-application comes later:
+The protocol normalizes structured suggestions even though automatic application
+comes later:
 
 ```nix
 {
@@ -285,13 +285,18 @@ application comes later:
       source = "source-0";
       span = /* replace this span */;
       replacement = "...";
+      expectedHash = "<sha256>";
     }
   ];
 }
 ```
 
-A renderer may show the suggestion without applying it. An editing tool must
-validate source hashes/current contents before applying machine edits.
+`suggestion.make` normalizes applicability and `suggestion.edit` resolves source
+descriptors to report-local IDs, normalizes spans/replacements, and admits only
+SHA-256 expected hashes. A renderer may show the suggestion without applying it.
+An editing tool must validate the expected hash against current content before
+applying machine edits and must reject overlapping edits unless it defines an
+explicit ordering policy.
 
 ## 4. Sources and spans
 
