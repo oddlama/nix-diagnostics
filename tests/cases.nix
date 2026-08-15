@@ -512,6 +512,44 @@ let
     roots = [ ];
   };
   unsupportedVersionReport = d.report.fromWire unsupportedVersionWire;
+  admissionLimitedReport = d.report.fromWire {
+    format = "nix-diagnostics";
+    version = 1;
+    sources = { };
+    diagnostics.problem = {
+      severity = "error";
+      code = "test.admission-limit";
+      message = "too many labels";
+      labels = builtins.genList (_: {
+        source = "missing";
+        span = d.span.point { };
+      }) (d.report.admissionLimits.maxLabelsPerDiagnostic + 1);
+    };
+    roots = [ "problem" ];
+  };
+  thrownTopLevelWire = builtins.tryEval (
+    builtins.toJSON (
+      d.report.fromWire {
+        format = "nix-diagnostics";
+        version = 1;
+        sources = throw "source registry failed";
+        diagnostics = { };
+        roots = [ ];
+      }
+    )
+  );
+  wideExtensionReport = d.report.fromList [
+    (d.error {
+      code = "test.wide-extension";
+      message = "wide extension";
+      data = builtins.listToAttrs (
+        builtins.genList (index: {
+          name = "entry-${toString index}";
+          value = index;
+        }) 257
+      );
+    })
+  ];
 
   cyclic =
     d.error {
@@ -1054,6 +1092,20 @@ in
   {
     name = "wire shape checks are cheap and version aware";
     ok = d.report.isWire ambiguousReport && !d.report.isWire unsupportedVersionWire;
+  }
+  {
+    name = "foreign report admission stops at structural limits";
+    ok =
+      contains "[diagnostics::report-limit]" (d.render.compact admissionLimitedReport)
+      && admissionLimitedReport.diagnostics."diagnostic-0".data.diagnostics.kind == "report-limit";
+  }
+  {
+    name = "thrown top-level wire fields become protocol diagnostics";
+    ok = thrownTopLevelWire.success && contains "diagnostics::invalid-report" thrownTopLevelWire.value;
+  }
+  {
+    name = "extension admission has width and node limits";
+    ok = wideExtensionReport.diagnostics."diagnostic-0".data == { };
   }
   {
     name = "causal cycles are bounded and explained";

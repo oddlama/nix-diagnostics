@@ -240,8 +240,12 @@ inspection = d.report.validate report;
 ```
 
 `d.report.withValidation report` returns the report with those protocol issues
-added as ordinary root diagnostics. Validation has hard limits for active
-entries, edges, causal depth, and findings; exceeding one produces a blocking
+added as ordinary root diagnostics. Foreign admission is bounded before deep
+normalization; oversized registries, field collections, strings, embedded
+sources, or suggestion edits become one `diagnostics::report-limit` error.
+JSON-safe extension admission separately limits depth, total nodes, collection
+width, and string bytes. Graph validation has hard limits for active entries,
+edges, causal depth, and findings; exceeding one produces a blocking
 `diagnostics::graph-limit` issue.
 
 ### Choose a renderer
@@ -284,7 +288,8 @@ The current public surface is grouped into a few small namespaces:
 - `label.primary`, `label.secondary`, and `label.atAttr`
 - `suggestion.make` and `suggestion.edit`
 - `report.make`, `report.fromList`, `report.fromWire`, `report.combine`, and graph
-  validation helpers
+  validation helpers; `report.admissionLimits` and `report.graphLimits` expose
+  the two safety envelopes
 - `render.default`, `render.ascii`, `render.narrated`, `render.compact`, and
   `render.custom`, plus configurable `render.forThrowWith` and
   `render.forWarningWith`

@@ -7,6 +7,7 @@
 let
   format = "nix-diagnostics";
   version = 1;
+  admission = import ./report/admission.nix { inherit internal; };
 
   graphLimits = {
     maxDiagnostics = 2048;
@@ -434,22 +435,27 @@ let
     else
       source.wire (source.locationOnly id);
 
+  hasAdmittedWireShape =
+    attrs: inspection:
+    inspection.shape
+    && !inspection.exceeded
+    && internal.safeString null (attrs.format or null) == format
+    && internal.safeInt 0 (attrs.version or 0) == version
+    &&
+      builtins.length (internal.idsOnly inspection.values.roots)
+      == builtins.length inspection.values.roots
+    && builtins.all (id: internal.safeId null id != null) (
+      builtins.attrNames inspection.values.sources ++ builtins.attrNames inspection.values.diagnostics
+    );
+
   hasWireShape =
     value:
     let
       attempted = builtins.tryEval value;
+      attrs = if attempted.success && builtins.isAttrs attempted.value then attempted.value else null;
+      inspection = if attrs == null then null else admission.inspect attrs;
     in
-    attempted.success
-    && builtins.isAttrs attempted.value
-    && internal.safeString null (attempted.value.format or null) == format
-    && internal.safeInt 0 (attempted.value.version or 0) == version
-    && builtins.isAttrs (attempted.value.sources or null)
-    && builtins.isAttrs (attempted.value.diagnostics or null)
-    && builtins.isList (attempted.value.roots or null)
-    && builtins.length (internal.idsOnly attempted.value.roots) == builtins.length attempted.value.roots
-    && builtins.all (id: internal.safeId null id != null) (
-      builtins.attrNames attempted.value.sources ++ builtins.attrNames attempted.value.diagnostics
-    );
+    attrs != null && hasAdmittedWireShape attrs inspection;
 
   fromWire =
     value:
@@ -458,6 +464,7 @@ let
       attrs = if attempted.success && builtins.isAttrs attempted.value then attempted.value else null;
       observedFormat = if attrs == null then null else internal.safeString null (attrs.format or null);
       observedVersion = if attrs == null then null else internal.safeInt null (attrs.version or null);
+      inspection = if attrs == null then null else admission.inspect attrs;
     in
     if attrs == null then
       invalidWireReport { message = "diagnostic report evaluation failed"; }
@@ -481,7 +488,21 @@ let
           expected = version;
         };
       }
-    else if !hasWireShape attrs then
+    else if !inspection.shape then
+      invalidWireReport {
+        message = "malformed nix-diagnostics report";
+        data.kind = "malformed-report";
+      }
+    else if inspection.exceeded then
+      invalidWireReport {
+        code = "diagnostics::report-limit";
+        message = "diagnostic report exceeds admission safety limits";
+        data = {
+          kind = "report-limit";
+          inherit (admission) limits;
+        };
+      }
+    else if !hasAdmittedWireShape attrs inspection then
       invalidWireReport {
         message = "malformed nix-diagnostics report";
         data.kind = "malformed-report";
@@ -489,9 +510,9 @@ let
     else
       {
         inherit format version;
-        sources = internal.mapAttrs normalizeWireSource attrs.sources;
-        diagnostics = internal.mapAttrs normalizeWireDiagnostic attrs.diagnostics;
-        roots = internal.unique (internal.idsOnly attrs.roots);
+        sources = internal.mapAttrs normalizeWireSource inspection.values.sources;
+        diagnostics = internal.mapAttrs normalizeWireDiagnostic inspection.values.diagnostics;
+        roots = internal.unique (internal.idsOnly inspection.values.roots);
       };
 
   isWire = hasWireShape;
@@ -500,14 +521,20 @@ let
     value:
     let
       attempted = builtins.tryEval value;
+      nativeDiagnostics =
+        if attempted.success && builtins.isAttrs attempted.value then
+          builtins.tryEval (attempted.value.diagnostics or null)
+        else
+          {
+            success = false;
+            value = null;
+          };
     in
     if !attempted.success then
       invalidWireReport { message = "diagnostic report evaluation failed"; }
     else if builtins.isList attempted.value then
       fromList attempted.value
-    else if
-      builtins.isAttrs attempted.value && builtins.isList (attempted.value.diagnostics or null)
-    then
+    else if nativeDiagnostics.success && builtins.isList nativeDiagnostics.value then
       make attempted.value
     else
       fromWire attempted.value;
@@ -933,4 +960,6 @@ in
     withRoots
     withValidation
     ;
+
+  admissionLimits = admission.limits;
 }

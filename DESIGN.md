@@ -192,10 +192,15 @@ A report is the serialization and composition boundary:
 
 `format` and `version` version the serialized diagnostics protocol. This is
 separate from bundle and contract versioning. Constructors structurally admit
-only bounded JSON values in extension-bearing fields; a field containing a
-function, path, thrown value, or over-deep recursive value falls back to its empty
-canonical form. This avoids depending on `tryEval` to catch every evaluator type
-error and keeps normalized reports serializable by construction.
+only bounded JSON values in extension-bearing fields; depth, total nodes,
+collection width, and string bytes all have explicit ceilings. A field containing
+a function, path, thrown value, oversized structure, or over-deep recursive value
+falls back to its empty canonical form. Foreign report registries, protocol field
+collections, text, replacements, and embedded sources are bounded before deep
+normalization; exceeding those limits produces one bounded
+`diagnostics::report-limit` error. This avoids depending on `tryEval` to catch
+every evaluator type error and keeps normalized reports serializable by
+construction.
 
 ### 3.1 Diagnostics as a graph
 
@@ -537,8 +542,9 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
 }
 ```
 
-Graph validation is also bounded by exported hard limits for active diagnostics,
-edges, causal depth, and findings. Reaching a limit produces a blocking
+Foreign admission and graph validation are bounded by separately exported hard
+limits. Admission bounds registry and field sizes before normalization; graph
+limits cover active diagnostics, edges, causal depth, and findings. Reaching a limit produces a blocking
 `diagnostics::graph-limit` issue instead of allowing validation itself to exhaust
 the evaluator.
 
