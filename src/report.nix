@@ -497,6 +497,55 @@ let
     else
       internal.idsOnly (known.${id}.causes or [ ]) ++ internal.idsOnly (known.${id}.related or [ ]);
 
+  sourceReferencesOf =
+    from: value:
+    if !builtins.isAttrs value then
+      [ ]
+    else
+      let
+        reference =
+          location: raw:
+          let
+            id = internal.safeId null raw;
+          in
+          if id == null then
+            [ ]
+          else
+            [
+              {
+                inherit from location;
+                to = id;
+                relation = "source";
+              }
+            ];
+        labelReferences = internal.concatMap (
+          label: if builtins.isAttrs label then reference "label" (label.source or null) else [ ]
+        ) (internal.asList (value.labels or [ ]));
+        suggestionReferences = internal.concatMap (
+          suggestion:
+          if !builtins.isAttrs suggestion then
+            [ ]
+          else
+            internal.concatMap (
+              edit: if builtins.isAttrs edit then reference "suggestion edit" (edit.source or null) else [ ]
+            ) (internal.asList (suggestion.edits or [ ]))
+        ) (internal.asList (value.suggestions or [ ]));
+        contextReferences = internal.concatMap (
+          context:
+          if !builtins.isAttrs context then
+            [ ]
+          else
+            (if context ? source then reference "context" context.source else [ ])
+            ++ (
+              if context ? label && builtins.isAttrs context.label then
+                reference "context label" (context.label.source or null)
+              else
+                [ ]
+            )
+        ) (internal.asList (value.context or [ ]));
+      in
+      labelReferences ++ suggestionReferences ++ contextReferences;
+
   reachableFrom =
     known: roots:
     let
@@ -610,7 +659,32 @@ let
           }
           active;
       relationEdges = builtins.filter (edge: edge.relation != "root") edgeState.edges;
-      dangling = builtins.filter (edge: !builtins.hasAttr edge.to known) (rootEdges ++ relationEdges);
+      sourceReferenceState =
+        builtins.foldl'
+          (
+            state: from:
+            let
+              references = sourceReferencesOf from known.${from};
+              remaining = graphLimits.maxEdges - builtins.length state.references;
+              selected = internal.take remaining references;
+            in
+            {
+              references = state.references ++ selected;
+              truncated = state.truncated || builtins.length selected < builtins.length references;
+            }
+          )
+          {
+            references = [ ];
+            truncated = false;
+          }
+          active;
+      danglingDiagnostics = builtins.filter (edge: !builtins.hasAttr edge.to known) (
+        rootEdges ++ relationEdges
+      );
+      danglingSources = builtins.filter (
+        reference: !builtins.hasAttr reference.to report.sources
+      ) sourceReferenceState.references;
+      dangling = danglingDiagnostics ++ danglingSources;
       neighbors =
         id:
         builtins.map (edge: edge.to) (
@@ -660,12 +734,13 @@ let
         edge:
         let
           origin = if edge.from == null then "report roots" else "diagnostic `${edge.from}`";
+          location = if edge ? location then " in its ${edge.location}" else "";
           id = "protocol-${fingerprint "dangling" edge.to edge}";
         in
         diagnostic.identify id (
           diagnostic.error {
             code = "diagnostics::dangling-reference";
-            message = "${origin} has a dangling ${edge.relation} reference to `${edge.to}`";
+            message = "${origin} has a dangling ${edge.relation} reference${location} to `${edge.to}`";
             data.diagnostics = {
               kind = "dangling-reference";
               inherit (edge) from relation to;
@@ -692,6 +767,7 @@ let
       limitsReached =
         reachable.truncated
         || edgeState.truncated
+        || sourceReferenceState.truncated
         || traversed.depthLimitReached
         || traversed.issueLimitReached
         || builtins.length rawIssues > graphLimits.maxIssues;
@@ -701,6 +777,7 @@ let
             kind = "graph-limit";
             reachableTruncated = reachable.truncated;
             edgesTruncated = edgeState.truncated;
+            sourceReferencesTruncated = sourceReferenceState.truncated;
             depthTruncated = traversed.depthLimitReached;
             issuesTruncated = traversed.issueLimitReached || builtins.length rawIssues > graphLimits.maxIssues;
             inherit graphLimits;

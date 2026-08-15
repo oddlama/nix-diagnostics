@@ -578,6 +578,7 @@ let
     d.report.fromList [ localDiagnostic ];
 
   firstCollidingReport = collidingReport "first.nix" "firstValue" "first definition";
+  danglingSourceInspection = d.report.validate (firstCollidingReport // { sources = { }; });
   secondCollidingReport = collidingReport "second.nix" "secondValue" "second definition";
   collisionCombined = d.report.combine [
     firstCollidingReport
@@ -1083,6 +1084,15 @@ in
         };
       in
       contains "[diagnostics::invalid-report]" (d.render.compact admitted);
+  }
+  {
+    name = "graph validation reports dangling source references";
+    ok =
+      !danglingSourceInspection.ok
+      && builtins.any (
+        issue:
+        issue.code == "diagnostics::dangling-reference" && issue.data.diagnostics.relation == "source"
+      ) danglingSourceInspection.issues;
   }
   {
     name = "combining reports rewrites colliding diagnostic and source IDs";

@@ -234,8 +234,8 @@ diagnostics rather than trusted marker values.
 
 Structural normalization does not eagerly reject dangling IDs because partial
 reports may be combined with the diagnostics they reference. At a closed
-boundary, `report.validate` detects dangling active roots/edges and returns causal
-cycle witnesses; it need not enumerate every elementary cycle. `report.withValidation`
+boundary, `report.validate` detects dangling active roots/edges, missing sources
+referenced by labels/context/suggestion edits, and returns causal cycle witnesses; it need not enumerate every elementary cycle. `report.withValidation`
 turns those findings into ordinary protocol diagnostics,
 and `guard` applies that validation automatically. Renderers independently retain
 missing-edge, cycle, and depth guards for malformed foreign reports.
