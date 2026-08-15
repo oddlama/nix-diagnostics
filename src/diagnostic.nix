@@ -1,0 +1,153 @@
+{ internal, label }:
+let
+  validSeverities = [
+    "error"
+    "warning"
+    "advice"
+  ];
+
+  normalizeSeverity =
+    value:
+    let
+      safe = internal.safeString null value;
+    in
+    if safe != null && builtins.elem safe validSeverities then safe else "error";
+
+  normalizeOptionalString = value: internal.safeString null value;
+
+  normalize =
+    value:
+    let
+      attempted = builtins.tryEval value;
+      attrs = if attempted.success && builtins.isAttrs attempted.value then attempted.value else { };
+      labels = builtins.map label.normalize (internal.asList (attrs.labels or [ ]));
+    in
+    {
+      id = normalizeOptionalString (attrs.id or null);
+      severity = normalizeSeverity (attrs.severity or "error");
+      code = internal.safeString "diagnostics::uncoded" (attrs.code or "diagnostics::uncoded");
+      message = internal.safeString "invalid diagnostic message" (
+        attrs.message or "invalid diagnostic message"
+      );
+      url = normalizeOptionalString (attrs.url or null);
+      inherit labels;
+      help = internal.stringsOnly (attrs.help or [ ]);
+      notes = internal.stringsOnly (attrs.notes or [ ]);
+      causes = internal.stringsOnly (attrs.causes or [ ]);
+      related = internal.stringsOnly (attrs.related or [ ]);
+      suggestions =
+        let
+          attempted = builtins.tryEval (attrs.suggestions or [ ]);
+        in
+        internal.jsonSafe [ ] (
+          if attempted.success && builtins.isList attempted.value then attempted.value else [ ]
+        );
+      tags = internal.stringsOnly (attrs.tags or [ ]);
+      context =
+        let
+          attempted = builtins.tryEval (attrs.context or [ ]);
+        in
+        internal.jsonSafe [ ] (
+          if attempted.success && builtins.isList attempted.value then attempted.value else [ ]
+        );
+      data =
+        let
+          attempted = builtins.tryEval (attrs.data or { });
+        in
+        internal.jsonSafe { } (
+          if attempted.success && builtins.isAttrs attempted.value then attempted.value else { }
+        );
+    };
+
+  make = severity: specification: normalize (specification // { inherit severity; });
+
+  error = make "error";
+  warning = make "warning";
+  advice = make "advice";
+
+  append =
+    field: value: diagnostic:
+    let
+      normalized = normalize diagnostic;
+    in
+    normalized // { "${field}" = normalized.${field} ++ [ value ]; };
+
+  withLabel = value: append "labels" (label.normalize value);
+  withHelp = value: append "help" value;
+  withNote = value: append "notes" value;
+  withTag = value: append "tags" value;
+  withSuggestion = value: append "suggestions" value;
+  withContext = value: append "context" value;
+  withCauseId = value: append "causes" value;
+  withRelatedId = value: append "related" value;
+
+  withUrl = value: diagnostic: normalize diagnostic // { url = normalizeOptionalString value; };
+
+  withData =
+    value: diagnostic:
+    let
+      attempted = builtins.tryEval value;
+    in
+    normalize diagnostic
+    // {
+      data =
+        if attempted.success && builtins.isAttrs attempted.value then
+          internal.jsonSafe { } attempted.value
+        else
+          { };
+    };
+
+  identify = value: diagnostic: normalize diagnostic // { id = internal.safeString null value; };
+
+  sources = diagnostic: builtins.map (item: item.source) (normalize diagnostic).labels;
+
+  wireWithoutId =
+    diagnostic:
+    let
+      normalized = normalize diagnostic;
+    in
+    (removeAttrs normalized [ "id" ])
+    // {
+      labels = builtins.map label.wire normalized.labels;
+    };
+
+  wireWithId =
+    id: diagnostic:
+    wireWithoutId diagnostic
+    // {
+      id = internal.safeString "diagnostic-unscoped" id;
+    };
+
+  # Report construction supplies positional local IDs. This fallback exists for
+  # callers serializing one diagnostic outside a report and deliberately avoids
+  # deriving identity from mutable human-facing messages.
+  wire =
+    value:
+    let
+      normalized = normalize value;
+    in
+    wireWithId (if normalized.id == null then "diagnostic-unscoped" else normalized.id) normalized;
+in
+{
+  inherit
+    advice
+    error
+    identify
+    normalize
+    sources
+    warning
+    wire
+    wireWithId
+    wireWithoutId
+    withCauseId
+    withContext
+    withData
+    withHelp
+    withLabel
+    withNote
+    withRelatedId
+    withSuggestion
+    withTag
+    withUrl
+    ;
+}

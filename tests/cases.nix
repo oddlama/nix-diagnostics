@@ -1,0 +1,694 @@
+{ diagnostics }:
+let
+  d = diagnostics;
+
+  contains = needle: value: builtins.replaceStrings [ needle ] [ "" ] value != value;
+
+  source = d.source.inline {
+    name = "config.nix";
+    language = "nix";
+    content = "{\n  app = bad;\n}\n";
+  };
+
+  ambiguous =
+    d.error {
+      code = "provider.ambiguous";
+      message = "multiple providers match executor";
+    }
+    |> d.diagnostic.withLabel (
+      d.label.primary {
+        inherit source;
+        span = d.span.range {
+          start = {
+            line = 2;
+            column = 3;
+          };
+          end = {
+            line = 2;
+            column = 6;
+          };
+        };
+        message = "requires exactly one executor";
+      }
+    )
+    |> d.diagnostic.withHelp "bind one explicitly";
+
+  ambiguousReport = d.report.fromList [ ambiguous ];
+
+  expectedDefault = builtins.concatStringsSep "\n" [
+    "error[provider.ambiguous]: multiple providers match executor"
+    "  ╭─▶ config.nix:2:3"
+    "  │"
+    "1 │ {"
+    "2 │   app = bad;"
+    "  ·   ─── requires exactly one executor"
+    "3 │ }"
+    "  ╰────"
+    "  = help: bind one explicitly"
+  ];
+
+  emptyReport = d.report.fromList [ ];
+  lazyChecked = d.guard {
+    report = emptyReport;
+    value = {
+      marker = true;
+      untouched = throw "must not force";
+    };
+  };
+
+  throwingGuard = builtins.tryEval (
+    d.guard {
+      report = ambiguousReport;
+      value = 42;
+    }
+  );
+
+  warningReport = d.report.fromList [
+    (d.warning {
+      code = "test.warning";
+      message = "careful";
+    })
+  ];
+
+  firstSource = d.source.inline {
+    name = "first.nix";
+    content = "first = bad;\n";
+  };
+  secondSource = d.source.inline {
+    name = "second.nix";
+    content = "second = bad;\n";
+  };
+  multiSourceReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.conflict";
+        message = "definitions conflict";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = firstSource;
+          span = d.span.point {
+            line = 1;
+            column = 1;
+          };
+          message = "first definition";
+        }
+      )
+      |> d.diagnostic.withLabel (
+        d.label.secondary {
+          source = secondSource;
+          span = d.span.point {
+            line = 1;
+            column = 1;
+          };
+          message = "second definition";
+        }
+      )
+    )
+  ];
+  multiSourceRendered = d.render.ascii multiSourceReport;
+
+  positioned = import ./fixtures/diagnostic-position.nix;
+  positionLabel = d.label.atAttr {
+    attr = "broken";
+    attrs = positioned;
+    message = "declared here";
+  };
+  positionedReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.position";
+        message = "position captured";
+      }
+      |> d.diagnostic.withLabel positionLabel
+    )
+  ];
+  positionedRender = d.render.default positionedReport;
+
+  cause =
+    d.error {
+      code = "test.root";
+      message = "root cause";
+    }
+    |> d.diagnostic.identify "root-cause";
+  blocked =
+    d.error {
+      code = "test.blocked";
+      message = "dependent computation blocked";
+      causes = [ "root-cause" ];
+    }
+    |> d.diagnostic.identify "blocked";
+  causalReport = d.report.make {
+    diagnostics = [
+      cause
+      blocked
+    ];
+    roots = [ "blocked" ];
+  };
+
+  fallback = d.render.safe (_: throw "broken renderer") ambiguousReport;
+
+  sensitiveSource = d.source.inline {
+    name = "secrets.nix";
+    snippets = "location-only";
+    content = "password = TOPSECRET;\n";
+  };
+  sensitiveReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.sensitive";
+        message = "secret is invalid";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = sensitiveSource;
+          span = d.span.point {
+            line = 1;
+            column = 12;
+          };
+          message = "sensitive field";
+        }
+      )
+    )
+  ];
+  sensitiveRendered = d.render.default sensitiveReport;
+
+  byteSource = d.source.inline {
+    name = "bytes.txt";
+    content = "abc\nxyz\n";
+  };
+  hiddenByteSource = d.source.inline {
+    name = "hidden.bin";
+    snippets = "location-only";
+    content = "abcdef";
+  };
+  byteReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.bytes";
+        message = "byte span";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = byteSource;
+          span = d.span.bytes {
+            offset = 4;
+            length = 3;
+          };
+          message = "xyz";
+        }
+      )
+    )
+  ];
+
+  hiddenByteReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.hidden-bytes";
+        message = "hidden byte span";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = hiddenByteSource;
+          span = d.span.bytes {
+            offset = 2;
+            length = 3;
+          };
+        }
+      )
+    )
+  ];
+
+  tabSource = d.source.inline {
+    name = "tabs.nix";
+    content = "x\tbad = true;\n";
+  };
+  tabReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.tabs";
+        message = "tab alignment";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = tabSource;
+          span = d.span.point {
+            line = 1;
+            column = 3;
+          };
+          message = "aligned";
+        }
+      )
+    )
+  ];
+
+  malformedReport = {
+    format = "nix-diagnostics";
+    version = 1;
+    sources = { };
+    diagnostics.bad = _: "not a diagnostic";
+    roots = [ "bad" ];
+  };
+
+  cyclic =
+    d.error {
+      code = "test.cycle";
+      message = "cycle";
+      causes = [ "cycle" ];
+    }
+    |> d.diagnostic.identify "cycle";
+  cyclicReport = d.report.make {
+    diagnostics = [ cyclic ];
+    roots = [ "cycle" ];
+  };
+  cyclicInspection = d.report.validate cyclicReport;
+
+  danglingReport = d.report.fromList [
+    (d.error {
+      id = "dangling";
+      code = "test.dangling";
+      message = "missing dependency";
+      causes = [ "absent" ];
+    })
+  ];
+  danglingInspection = d.report.validate danglingReport;
+  danglingValidated = d.report.withValidation danglingReport;
+  danglingWarningGuard = builtins.tryEval (
+    d.guard {
+      report = d.report.fromList [
+        (d.warning {
+          id = "dangling-warning";
+          code = "test.dangling-warning";
+          message = "warning with missing cause";
+          causes = [ "absent" ];
+        })
+      ];
+      value = true;
+    }
+  );
+
+  collidingReport =
+    sourceName: sourceText: message:
+    let
+      localSource = d.source.inline {
+        id = "shared-source";
+        name = sourceName;
+        content = "${sourceText} = bad;\n";
+      };
+      localDiagnostic =
+        d.error {
+          id = "shared-diagnostic";
+          code = "test.collision";
+          inherit message;
+          context = [
+            {
+              source = "shared-source";
+              message = "while checking this definition";
+            }
+          ];
+          suggestions = [
+            {
+              message = "replace the definition";
+              edits = [
+                {
+                  source = "shared-source";
+                  span = d.span.point {
+                    line = 1;
+                    column = 1;
+                  };
+                  replacement = "fixed";
+                }
+              ];
+            }
+          ];
+        }
+        |> d.diagnostic.withLabel (
+          d.label.primary {
+            source = localSource;
+            span = d.span.point {
+              line = 1;
+              column = 1;
+            };
+            message = "defined here";
+          }
+        );
+    in
+    d.report.fromList [ localDiagnostic ];
+
+  firstCollidingReport = collidingReport "first.nix" "firstValue" "first definition";
+  secondCollidingReport = collidingReport "second.nix" "secondValue" "second definition";
+  collisionCombined = d.report.combine [
+    firstCollidingReport
+    secondCollidingReport
+  ];
+  collisionRendered = d.render.default collisionCombined;
+  secondCollisionId = builtins.elemAt collisionCombined.roots 1;
+  secondCollision = collisionCombined.diagnostics.${secondCollisionId};
+  secondCollisionSource = (builtins.head secondCollision.labels).source;
+  compatibleCombined = d.report.combine [
+    firstCollidingReport
+    firstCollidingReport
+  ];
+
+  collidingGraphReport =
+    suffix:
+    d.report.make {
+      diagnostics = [
+        (d.error {
+          id = "cause";
+          code = "test.graph-cause";
+          message = "${suffix} cause";
+        })
+        (d.error {
+          id = "root";
+          code = "test.graph-root";
+          message = "${suffix} root";
+          causes = [ "cause" ];
+        })
+      ];
+      roots = [ "root" ];
+    };
+  collidingGraphCombined = d.report.combine [
+    (collidingGraphReport "first")
+    (collidingGraphReport "second")
+  ];
+  rewrittenRootId = builtins.elemAt collidingGraphCombined.roots 1;
+  rewrittenRoot = collidingGraphCombined.diagnostics.${rewrittenRootId};
+  rewrittenCauseId = builtins.head rewrittenRoot.causes;
+
+  relatedA = d.error {
+    id = "related-a";
+    code = "test.related";
+    message = "related A";
+    related = [ "related-b" ];
+  };
+  relatedB = d.error {
+    id = "related-b";
+    code = "test.related";
+    message = "related B";
+    related = [ "related-a" ];
+  };
+  relatedCycleInspection = d.report.validate (
+    d.report.make {
+      diagnostics = [
+        relatedA
+        relatedB
+      ];
+      roots = [ "related-a" ];
+    }
+  );
+
+  partiallyBrokenLabelsReport = ambiguousReport // {
+    diagnostics."diagnostic-0" = ambiguousReport.diagnostics."diagnostic-0" // {
+      labels = ambiguousReport.diagnostics."diagnostic-0".labels ++ [
+        {
+          source = throw "broken label source";
+          primary = false;
+          span = d.span.point {
+            line = 1;
+            column = 1;
+          };
+          message = "unreachable";
+        }
+      ];
+    };
+  };
+  partiallyBrokenLabelsRendered = d.render.safeDefault partiallyBrokenLabelsReport;
+
+  crlfSource = d.source.inline {
+    name = "crlf.txt";
+    content = "a\r\nbc\r\n";
+  };
+  crlfReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.crlf";
+        message = "CRLF byte span";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = crlfSource;
+          span = d.span.bytes {
+            offset = 3;
+            length = 2;
+          };
+          message = "second line";
+        }
+      )
+    )
+  ];
+
+  unsafePayloadReport = d.report.fromList [
+    (d.error {
+      code = "test.unsafe-data";
+      message = "unsafe extension data";
+      data.callback = _: true;
+      suggestions = [ (_: true) ];
+    })
+  ];
+  thrownFieldsReport = d.report.fromList [
+    (d.error {
+      code = "test.thrown-fields";
+      message = throw "message thunk";
+      data = throw "data thunk";
+      suggestions = throw "suggestions thunk";
+      context = throw "context thunk";
+    })
+  ];
+in
+[
+  {
+    name = "diagnostic schema is independently versioned";
+    ok =
+      d.schema == {
+        format = "nix-diagnostics";
+        version = 1;
+      };
+  }
+  {
+    name = "normalized report is JSON serializable";
+    ok = builtins.isString (builtins.toJSON ambiguousReport);
+  }
+  {
+    name = "default renderer produces deterministic source output";
+    ok = d.render.default ambiguousReport == expectedDefault;
+  }
+  {
+    name = "throw renderer omits redundant top-level severity";
+    ok = builtins.substring 0 1 (d.render.forThrow ambiguousReport) == "[";
+  }
+  {
+    name = "error guard throws";
+    ok = !throwingGuard.success;
+  }
+  {
+    name = "successful guard preserves payload laziness";
+    ok = lazyChecked.marker;
+  }
+  {
+    name = "warning rendering is available without throwing";
+    ok = d.render.forWarning { } warningReport == "[test.warning] careful";
+  }
+  {
+    name = "one diagnostic can render labels from several sources";
+    ok = contains "first.nix" multiSourceRendered && contains "second.nix" multiSourceRendered;
+  }
+  {
+    name = "unsafeGetAttrPos source can be rendered directly";
+    ok = positionLabel != null && contains "broken = 123;" positionedRender;
+  }
+  {
+    name = "causal graph renders causes";
+    ok =
+      d.render.compact causalReport == builtins.concatStringsSep "\n" [
+        "error[test.blocked]: dependent computation blocked"
+        "caused by:"
+        "  error[test.root]: root cause"
+      ];
+  }
+  {
+    name = "safe renderer falls back when rendering throws";
+    ok = fallback == "[provider.ambiguous] multiple providers match executor";
+  }
+  {
+    name = "report combination preserves roots";
+    ok =
+      builtins.length
+        (d.report.combine [
+          ambiguousReport
+          warningReport
+        ]).roots == 2;
+  }
+  {
+    name = "location-only sources do not serialize or render sensitive content";
+    ok =
+      contains "secrets.nix:1:12" sensitiveRendered
+      && !contains "TOPSECRET" sensitiveRendered
+      && !contains "TOPSECRET" (builtins.toJSON sensitiveReport)
+      && (builtins.head (builtins.attrValues sensitiveReport.sources)).content == null
+      && (builtins.head (builtins.attrValues sensitiveReport.sources)).hash == null;
+  }
+  {
+    name = "UTF-8 byte spans resolve to source lines";
+    ok =
+      contains "bytes.txt:2:1" (d.render.default byteReport)
+      && contains "xyz" (d.render.default byteReport);
+  }
+  {
+    name = "unavailable byte spans retain location information";
+    ok = contains "hidden.bin:byte 2+3" (d.render.default hiddenByteReport);
+  }
+  {
+    name = "tab expansion follows tab stops";
+    ok = contains "x   bad = true;" (d.render.default tabReport);
+  }
+  {
+    name = "ASCII renderer avoids Unicode drawing characters";
+    ok =
+      !contains "╭" (d.render.ascii ambiguousReport)
+      && contains "--> config.nix" (d.render.ascii ambiguousReport);
+  }
+  {
+    name = "narrated renderer describes source locations linearly";
+    ok = contains "At config.nix:2:3" (d.render.narrated ambiguousReport);
+  }
+  {
+    name = "safe rendering survives malformed diagnostic entries";
+    ok =
+      d.render.safeDefault malformedReport
+      == "[diagnostics::invalid-diagnostic] diagnostic bad is malformed";
+  }
+  {
+    name = "causal cycles are bounded and explained";
+    ok = contains "diagnostic cycle to cycle" (d.render.compact cyclicReport);
+  }
+  {
+    name = "graph validation reports causal cycles structurally";
+    ok =
+      !cyclicInspection.ok
+      && builtins.length cyclicInspection.cycles == 1
+      && (builtins.head cyclicInspection.issues).code == "diagnostics::causal-cycle";
+  }
+  {
+    name = "graph validation reports dangling edges and can surface them";
+    ok =
+      !danglingInspection.ok
+      && builtins.length danglingInspection.dangling == 1
+      && contains "dangling cause reference" (d.render.compact danglingValidated);
+  }
+  {
+    name = "guard treats invalid warning graphs as protocol errors";
+    ok = !danglingWarningGuard.success;
+  }
+  {
+    name = "renderer reports omitted diagnostics when limited";
+    ok = contains "1 additional diagnostics omitted" (
+      d.render.custom { maxDiagnostics = 1; } (
+        d.report.combine [
+          ambiguousReport
+          warningReport
+        ]
+      )
+    );
+  }
+  {
+    name = "anonymous diagnostics receive report-local positional IDs";
+    ok =
+      (d.report.fromList [
+        ambiguous
+        ambiguous
+      ]).roots == [
+        "diagnostic-0"
+        "diagnostic-1"
+      ];
+  }
+  {
+    name = "combining reports rewrites colliding diagnostic and source IDs";
+    ok =
+      builtins.length collisionCombined.roots == 2
+      && builtins.length (builtins.attrNames collisionCombined.diagnostics) == 2
+      && builtins.length (builtins.attrNames collisionCombined.sources) == 2
+      && secondCollisionSource != "shared-source"
+      && (builtins.head secondCollision.context).source == secondCollisionSource
+      && (builtins.head (builtins.head secondCollision.suggestions).edits).source == secondCollisionSource
+      && contains "firstValue" collisionRendered
+      && contains "secondValue" collisionRendered;
+  }
+  {
+    name = "combining reports rewrites causal edges after ID collisions";
+    ok =
+      rewrittenRootId != "root"
+      && rewrittenCauseId != "cause"
+      && collidingGraphCombined.diagnostics.${rewrittenCauseId}.message == "second cause"
+      && (d.report.validate collidingGraphCombined).ok;
+  }
+  {
+    name = "combining compatible reports deduplicates their entries";
+    ok =
+      compatibleCombined.roots == [ "shared-diagnostic" ]
+      && builtins.length (builtins.attrNames compatibleCombined.diagnostics) == 1
+      && builtins.length (builtins.attrNames compatibleCombined.sources) == 1;
+  }
+  {
+    name = "cycles made only from related edges are valid";
+    ok = relatedCycleInspection.ok && relatedCycleInspection.cycles == [ ];
+  }
+  {
+    name = "one malformed label does not discard renderable labels";
+    ok =
+      contains "config.nix:2:3" partiallyBrokenLabelsRendered
+      && contains "label rendering unavailable" partiallyBrokenLabelsRendered
+      && !contains "[provider.ambiguous] multiple providers" partiallyBrokenLabelsRendered;
+  }
+  {
+    name = "UTF-8 byte offsets account for CRLF line endings";
+    ok =
+      contains "crlf.txt:2:1" (d.render.default crlfReport)
+      && contains "2 │ bc" (d.render.default crlfReport)
+      && !contains "\r" (d.render.default crlfReport);
+  }
+  {
+    name = "non-JSON extension values are dropped during normalization";
+    ok =
+      builtins.isString (builtins.toJSON unsafePayloadReport)
+      && unsafePayloadReport.diagnostics."diagnostic-0".data == { }
+      && unsafePayloadReport.diagnostics."diagnostic-0".suggestions == [ ];
+  }
+  {
+    name = "thrown diagnostic fields normalize without masking the report";
+    ok =
+      builtins.isString (builtins.toJSON thrownFieldsReport)
+      && thrownFieldsReport.diagnostics."diagnostic-0".message == "invalid diagnostic message"
+      && thrownFieldsReport.diagnostics."diagnostic-0".data == { };
+  }
+  {
+    name = "malformed spans are clamped to valid one-based ranges";
+    ok =
+      d.span.range {
+        start = {
+          line = -2;
+          column = 0;
+        };
+        end = {
+          line = -3;
+          column = -4;
+        };
+      } == {
+        encoding = "line-column";
+        start = {
+          line = 1;
+          column = 1;
+        };
+        end = {
+          line = 1;
+          column = 1;
+        };
+      };
+  }
+  {
+    name = "safe rendering has a constant last-resort fallback";
+    ok =
+      d.render.safeDefault (throw "malformed report thunk")
+      == "[diagnostics::render-failed] diagnostic rendering failed";
+  }
+]

@@ -1,0 +1,230 @@
+# nix-diagnostics
+
+**WARNING: This library is usable, but its protocol and API are still
+experimental. Until the first standalone release there may be breaking changes
+at any time.**
+
+`nix-diagnostics` is a builtins-only diagnostics protocol and source-aware
+renderer for pure Nix. It lets libraries accumulate structured errors, warnings,
+source labels, causes, and suggestions before deciding whether evaluation should
+continue.
+
+The resulting report can be inspected as JSON, rendered directly during normal
+Nix evaluation, or attached to a lazy value which throws a readable combined
+error when used. No wrapper CLI is required, because `throw "something went
+wrong"` can only carry a project so far.
+
+- 🧱 **Structured and versioned reports** instead of preformatted error strings
+- 📍 **Multiple labeled sources per diagnostic**, using byte spans or Nix-style
+  line and column positions
+- 🌳 **Causes and related diagnostics** represented as a validated graph
+- 🖨️ **Unicode, ASCII, narrated, and compact rendering** implemented in pure Nix
+- 🧺 **Accumulated errors and warnings** with a lazy checked-value guard
+- 🔒 **Location-only sources** which do not serialize sensitive content or hashes
+- ❄️ **No dependencies except Nix builtins**
+
+## Why?
+
+Nix already prints excellent diagnostics for evaluator errors. It is less helpful
+when a framework knows that twenty independent declarations are invalid but can
+only throw at the first one. Expected validation failures should be ordinary
+data, not an improvised obstacle course of `tryEval` calls.
+
+`nix-diagnostics` keeps producing and presenting diagnostics separate:
+
+```text
+producer -> normalized report -> renderer or checked-value guard
+```
+
+A producer can therefore accumulate everything it knows, tools can consume the
+same report as JSON, and regular users still get a useful error directly from
+Nix.
+
+## Usage
+
+### Add the flake
+
+While this library is vendored in another repository, add its directory as a
+flake input. The URL can later be replaced by the standalone repository without
+changing the library API.
+
+```nix
+{
+  nixConfig.extra-experimental-features = [ "pipe-operators" ];
+
+  inputs.nix-diagnostics.url = "path:./nix-diagnostics";
+
+  outputs = { nix-diagnostics, ... }:
+    let
+      diagnostics = nix-diagnostics.lib;
+    in
+    {
+      # Use diagnostics here.
+    };
+}
+```
+
+The library can also be imported directly: use `import ./src` from a standalone
+checkout or `import ./nix-diagnostics/src` while it is vendored here. Pipe
+operators are only required for the pipeline style used in the examples.
+
+### Create a diagnostic
+
+First register the source you want to cite, then attach one or more labels to a
+diagnostic:
+
+```nix
+let
+  d = nix-diagnostics.lib;
+
+  source = d.source.inline {
+    name = "services.nix";
+    language = "nix";
+    content = ''
+      services.blog = {
+        executor = "auto";
+      };
+    '';
+  };
+
+  problem =
+    d.error {
+      code = "provider.ambiguous";
+      message = "multiple providers match the blog executor";
+    }
+    |> d.diagnostic.withLabel (
+      d.label.primary {
+        inherit source;
+        span = d.span.range {
+          start = { line = 1; column = 1; };
+          end = { line = 1; column = 14; };
+        };
+        message = "this service needs exactly one executor";
+      }
+    )
+    |> d.diagnostic.withHelp "select a provider explicitly";
+
+  report = d.report.fromList [ problem ];
+in
+d.render.default report
+```
+
+The default renderer returns a string similar to:
+
+```text
+error[provider.ambiguous]: multiple providers match the blog executor
+  ╭─▶ services.nix:1:1
+  │
+1 │ services.blog = {
+  · ───────────── this service needs exactly one executor
+2 │   executor = "auto";
+  ╰────
+  = help: select a provider explicitly
+```
+
+A diagnostic may cite several sources. Sources can be inline text, generated
+text, files loaded lazily during rendering, or location-only descriptors for
+sensitive data.
+
+### Guard a value
+
+Use `guard` at the boundary where accumulated diagnostics should become visible
+to ordinary consumers:
+
+```nix
+d.guard {
+  inherit report;
+  value = {
+    result = expensiveResult;
+  };
+}
+```
+
+If the report contains errors, forcing the guarded value throws one rendered
+report. Otherwise warnings are emitted with `builtins.warn` and the original
+value is returned without forcing unrelated fields. Advice is retained but not
+emitted by default:
+
+```nix
+d.guard {
+  inherit report value;
+  emitAdvice = true;
+}
+```
+
+Graph validation runs automatically at this boundary. A dangling cause or causal
+cycle therefore becomes a protocol diagnostic rather than silently disappearing.
+
+### Combine reports
+
+Reports are intentionally easy to compose:
+
+```nix
+report = d.report.combine [
+  parserReport
+  schemaReport
+  providerReport
+];
+```
+
+Compatible source and diagnostic entries are deduplicated. Conflicting
+report-local IDs are renamed deterministically, and known references are rewritten
+to match. If a producer needs to inspect graph problems before guarding a value:
+
+```nix
+inspection = d.report.validate report;
+# inspection.ok
+# inspection.dangling
+# inspection.cycles
+# inspection.issues
+```
+
+`d.report.withValidation report` returns the report with those protocol issues
+added as ordinary root diagnostics.
+
+### Choose a renderer
+
+```nix
+d.render.default report   # Unicode source excerpts
+d.render.ascii report     # Stable ASCII source excerpts
+d.render.narrated report  # Linear, screen-reader-friendly wording
+d.render.compact report   # Short source-free summaries
+d.render.custom {
+  contextLines = 2;
+  maxDiagnostics = 50;
+  maxSourceLines = 20;
+} report
+```
+
+Rendering is deterministic and deliberately avoids terminal detection, ANSI
+color, and guesses about display width. Optional presentation tooling can always
+be added later without changing the report protocol.
+
+## Main API
+
+The current public surface is grouped into a few small namespaces:
+
+- `error`, `warning`, and `advice`
+- `diagnostic.*` immutable combinators
+- `source.file`, `source.inline`, `source.generated`, and `source.locationOnly`
+- `span.point`, `span.range`, `span.bytes`, and `span.locationFromAttr`
+- `label.primary`, `label.secondary`, and `label.atAttr`
+- `report.make`, `report.fromList`, `report.combine`, and graph validation helpers
+- `render.default`, `render.ascii`, `render.narrated`, `render.compact`, and
+  `render.custom`
+- `guard`
+
+Normalized reports use the format name `nix-diagnostics`, currently at protocol
+version `1`. Reports and extension data are JSON-safe by construction. More formal
+API documentation is intentionally postponed until the project has settled on a
+shared documentation approach with Quiver.
+
+## Credits
+
+The diagnostic model and rendering UX are strongly inspired by
+[`miette`](https://github.com/zkat/miette), an excellent Rust diagnostics
+library (check it out).
+
+`nix-diagnostics` is an independent pure-Nix implementation and does not depend
+on miette at runtime. Many thanks to its authors and contributors for building a
+very good thing to learn from.

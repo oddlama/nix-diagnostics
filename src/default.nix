@@ -1,0 +1,29 @@
+# Standalone, builtins-only diagnostic protocol and pure-Nix renderer. This
+# subtree intentionally imports no other Quiver modules so it can be extracted.
+let
+  internal = import ./internal.nix;
+  source = import ./source.nix { inherit internal; };
+  span = import ./span.nix { inherit internal source; };
+  label = import ./label.nix { inherit internal source span; };
+  diagnostic = import ./diagnostic.nix { inherit internal label; };
+  report = import ./report.nix { inherit diagnostic internal source; };
+  render = import ./render { inherit internal report; };
+  guardModule = import ./guard.nix { inherit render report; };
+in
+{
+  inherit
+    diagnostic
+    label
+    render
+    report
+    source
+    span
+    ;
+
+  inherit (diagnostic) advice error warning;
+  inherit (guardModule) guard;
+
+  schema = {
+    inherit (report) format version;
+  };
+}

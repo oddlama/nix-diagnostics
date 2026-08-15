@@ -1,0 +1,37 @@
+let
+  base = {
+    mode = "graphical";
+    charset = "unicode";
+    snippets = true;
+    contextLines = 1;
+    tabWidth = 4;
+    maxDiagnostics = 20;
+    maxRelatedDepth = 8;
+    maxSourceLines = 12;
+    maxUnderline = 80;
+    emitWarnings = true;
+    emitAdvice = false;
+    throwStyle = false;
+  };
+in
+{
+  default = base;
+
+  ascii = base // {
+    charset = "ascii";
+  };
+
+  narrated = base // {
+    mode = "narrated";
+    charset = "ascii";
+  };
+
+  compact = base // {
+    mode = "compact";
+    charset = "ascii";
+    snippets = false;
+    contextLines = 0;
+    maxSourceLines = 0;
+    maxUnderline = 0;
+  };
+}

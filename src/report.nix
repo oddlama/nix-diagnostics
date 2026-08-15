@@ -1,0 +1,500 @@
+{
+  diagnostic,
+  internal,
+  source,
+}:
+let
+  format = "nix-diagnostics";
+  version = 1;
+
+  equivalent =
+    left: right:
+    let
+      attempted = internal.forceTry (left == right);
+    in
+    attempted.success && attempted.value;
+
+  fingerprint =
+    namespace: requested: value:
+    let
+      material = builtins.toJSON (internal.jsonSafe "<malformed>" value);
+    in
+    builtins.hashString "sha256" (
+      builtins.toJSON [
+        namespace
+        requested
+        material
+      ]
+    );
+
+  freshId =
+    namespace: used: requested: value:
+    let
+      digest = fingerprint namespace requested value;
+      shortCandidate = "${requested}~${builtins.substring 0 16 digest}";
+      fullCandidate = "${requested}~${digest}";
+      usable = candidate: !builtins.hasAttr candidate used || equivalent used.${candidate} value;
+    in
+    if usable shortCandidate then
+      shortCandidate
+    else if usable fullCandidate then
+      fullCandidate
+    else
+      "${fullCandidate}-${toString (builtins.length (builtins.attrNames used))}";
+
+  # Build a report-local renaming plan. Compatible entries deduplicate. A
+  # conflicting right-hand entry receives a deterministic ID and all known
+  # references in that report are rewritten before insertion.
+  planNamespace =
+    namespace: left: right:
+    builtins.foldl'
+      (
+        state: requested:
+        let
+          value = right.${requested};
+          target =
+            if !builtins.hasAttr requested state.used then
+              requested
+            else if equivalent state.used.${requested} value then
+              requested
+            else
+              freshId namespace state.used requested value;
+          alreadyPresent = builtins.hasAttr target state.used && equivalent state.used.${target} value;
+        in
+        {
+          used = state.used // {
+            "${target}" = value;
+          };
+          additions = state.additions // (if alreadyPresent then { } else { "${target}" = value; });
+          mapping = state.mapping // {
+            "${requested}" = target;
+          };
+        }
+      )
+      {
+        used = left;
+        additions = { };
+        mapping = { };
+      }
+      (builtins.attrNames right);
+
+  mapReference =
+    mapping: value:
+    let
+      id = internal.safeString null value;
+    in
+    if id == null then value else mapping.${id} or id;
+
+  mapList = function: value: if builtins.isList value then builtins.map function value else value;
+
+  rewriteLabelSources =
+    mapping: value:
+    if !builtins.isAttrs value then
+      value
+    else
+      value
+      // {
+        source = mapReference mapping (value.source or null);
+      };
+
+  rewriteEditSources =
+    mapping: value:
+    if !builtins.isAttrs value then
+      value
+    else
+      value
+      // {
+        source = mapReference mapping (value.source or null);
+      };
+
+  rewriteSuggestionSources =
+    mapping: value:
+    if !builtins.isAttrs value then
+      value
+    else
+      value
+      // {
+        edits = mapList (rewriteEditSources mapping) (value.edits or [ ]);
+      };
+
+  rewriteContextSources =
+    mapping: value:
+    if !builtins.isAttrs value then
+      value
+    else
+      value
+      // (if value ? source then { source = mapReference mapping value.source; } else { })
+      // (if value ? label then { label = rewriteLabelSources mapping value.label; } else { });
+
+  rewriteDiagnosticSources =
+    mapping: value:
+    if !builtins.isAttrs value then
+      value
+    else
+      value
+      // {
+        labels = mapList (rewriteLabelSources mapping) (value.labels or [ ]);
+        suggestions = mapList (rewriteSuggestionSources mapping) (value.suggestions or [ ]);
+        context = mapList (rewriteContextSources mapping) (value.context or [ ]);
+      };
+
+  rewriteDiagnosticIds =
+    mapping: value:
+    if !builtins.isAttrs value then
+      value
+    else
+      value
+      // {
+        causes = mapList (mapReference mapping) (value.causes or [ ]);
+        related = mapList (mapReference mapping) (value.related or [ ]);
+      };
+
+  sourceEntry =
+    value:
+    let
+      normalized = source.normalize value;
+    in
+    {
+      inherit (normalized) id;
+      value = source.wire normalized;
+    };
+
+  assignEntries =
+    namespace: entries:
+    builtins.foldl'
+      (
+        state: entry:
+        let
+          requested = entry.id;
+          target =
+            if !builtins.hasAttr requested state.values then
+              requested
+            else if equivalent state.values.${requested} entry.value then
+              requested
+            else
+              freshId namespace state.values requested entry.value;
+        in
+        {
+          values = state.values // {
+            "${target}" = entry.value;
+          };
+          ids = state.ids ++ [ target ];
+        }
+      )
+      {
+        values = { };
+        ids = [ ];
+      }
+      entries;
+
+  collectSources =
+    diagnostics:
+    (assignEntries "source" (
+      internal.concatMap (item: builtins.map sourceEntry (diagnostic.sources item)) diagnostics
+    )).values;
+
+  normalizeDiagnostics =
+    values:
+    builtins.genList (
+      index:
+      let
+        normalized = diagnostic.normalize (builtins.elemAt values index);
+        id = if normalized.id == null then "diagnostic-${toString index}" else normalized.id;
+        wire = diagnostic.wireWithId id normalized;
+      in
+      {
+        inherit id;
+        value = removeAttrs wire [ "id" ];
+      }
+    ) (builtins.length values);
+
+  normalizeSources =
+    values:
+    if builtins.isList values then
+      (assignEntries "source" (builtins.map sourceEntry values)).values
+    else if builtins.isAttrs values then
+      internal.mapAttrs (
+        id: value:
+        let
+          attempted = builtins.tryEval value;
+        in
+        internal.jsonSafe (source.wire (source.locationOnly id)) (
+          if
+            attempted.success
+            && builtins.isAttrs attempted.value
+            && (attempted.value.__nixDiagnosticsSource or false)
+          then
+            source.wire attempted.value
+          else if attempted.success && builtins.isAttrs attempted.value then
+            removeAttrs attempted.value [
+              "__nixDiagnosticsSource"
+              "id"
+            ]
+          else
+            source.wire (source.locationOnly id)
+        )
+      ) values
+    else
+      { };
+
+  make =
+    specification:
+    let
+      inputDiagnostics =
+        if builtins.isList (specification.diagnostics or [ ]) then
+          specification.diagnostics or [ ]
+        else
+          [ ];
+      assigned = assignEntries "diagnostic" (normalizeDiagnostics inputDiagnostics);
+      explicitRoots = specification.roots or null;
+      roots =
+        if explicitRoots == null || !builtins.isList explicitRoots then
+          internal.unique assigned.ids
+        else
+          internal.unique (internal.stringsOnly explicitRoots);
+    in
+    {
+      inherit format version roots;
+      sources = normalizeSources (specification.sources or { }) // collectSources inputDiagnostics;
+      diagnostics = assigned.values;
+    };
+
+  fromList = diagnostics: make { inherit diagnostics; };
+
+  normalize =
+    value:
+    if
+      builtins.isAttrs value
+      && (value.format or null) == format
+      && (value.version or null) == version
+      && builtins.isAttrs (value.sources or null)
+      && builtins.isAttrs (value.diagnostics or null)
+      && builtins.isList (value.roots or null)
+    then
+      value
+    else if builtins.isList value then
+      fromList value
+    else if builtins.isAttrs value && builtins.isList (value.diagnostics or null) then
+      make value
+    else
+      fromList [
+        (diagnostic.error {
+          code = "diagnostics::invalid-report";
+          message = "invalid diagnostic report";
+        })
+      ];
+
+  graphInspection =
+    reportValue:
+    let
+      report = normalize reportValue;
+      known = report.diagnostics;
+      relationEdges = internal.concatMap (
+        from:
+        let
+          value = known.${from};
+        in
+        if !builtins.isAttrs value then
+          [ ]
+        else
+          builtins.map (to: {
+            inherit from to;
+            relation = "cause";
+          }) (internal.stringsOnly (value.causes or [ ]))
+          ++ builtins.map (to: {
+            inherit from to;
+            relation = "related";
+          }) (internal.stringsOnly (value.related or [ ]))
+      ) (builtins.attrNames known);
+      rootEdges = builtins.map (to: {
+        from = null;
+        inherit to;
+        relation = "root";
+      }) (internal.stringsOnly report.roots);
+      dangling = builtins.filter (edge: !builtins.hasAttr edge.to known) (rootEdges ++ relationEdges);
+      neighbors =
+        id:
+        builtins.map (edge: edge.to) (
+          builtins.filter (
+            edge: edge.relation == "cause" && edge.from == id && builtins.hasAttr edge.to known
+          ) relationEdges
+        );
+      walk =
+        state: stack: id:
+        let
+          cycleStart = internal.indexOf id stack;
+        in
+        if cycleStart != null then
+          state
+          // {
+            cycles = state.cycles ++ [
+              (internal.sublist cycleStart (builtins.length stack - cycleStart) stack ++ [ id ])
+            ];
+          }
+        else if builtins.hasAttr id state.done || !builtins.hasAttr id known then
+          state
+        else
+          let
+            descended = builtins.foldl' (current: next: walk current (stack ++ [ id ]) next) state (
+              neighbors id
+            );
+          in
+          descended
+          // {
+            done = descended.done // {
+              "${id}" = true;
+            };
+          };
+      traversed = builtins.foldl' (state: id: walk state [ ] id) {
+        done = { };
+        cycles = [ ];
+      } (builtins.attrNames known);
+      issueForDangling =
+        edge:
+        let
+          origin = if edge.from == null then "report roots" else "diagnostic `${edge.from}`";
+          id = "protocol-${fingerprint "dangling" edge.to edge}";
+        in
+        diagnostic.identify id (
+          diagnostic.error {
+            code = "diagnostics::dangling-reference";
+            message = "${origin} has a dangling ${edge.relation} reference to `${edge.to}`";
+            data.diagnostics = {
+              kind = "dangling-reference";
+              inherit (edge) from relation to;
+            };
+          }
+        );
+      issueForCycle =
+        cycle:
+        let
+          text = builtins.concatStringsSep " -> " cycle;
+          id = "protocol-${fingerprint "cycle" text cycle}";
+        in
+        diagnostic.identify id (
+          diagnostic.error {
+            code = "diagnostics::causal-cycle";
+            message = "diagnostic relation cycle: ${text}";
+            data.diagnostics = {
+              kind = "relation-cycle";
+              path = cycle;
+            };
+          }
+        );
+      issues = builtins.map issueForDangling dangling ++ builtins.map issueForCycle traversed.cycles;
+    in
+    {
+      ok = issues == [ ];
+      inherit dangling issues;
+      inherit (traversed) cycles;
+    };
+
+  validationReport = report: fromList (graphInspection report).issues;
+
+  mergeOne =
+    result: nextValue:
+    let
+      next = normalize nextValue;
+      sourcePlan = planNamespace "source" result.sources next.sources;
+      sourceRewritten = internal.mapAttrs (
+        _: rewriteDiagnosticSources sourcePlan.mapping
+      ) next.diagnostics;
+      diagnosticPlan = planNamespace "diagnostic" result.diagnostics sourceRewritten;
+      rewrittenDiagnostics = internal.mapAttrs (
+        _: rewriteDiagnosticIds diagnosticPlan.mapping
+      ) diagnosticPlan.additions;
+      rewrittenRoots = builtins.map (mapReference diagnosticPlan.mapping) next.roots;
+    in
+    {
+      inherit format version;
+      sources = result.sources // sourcePlan.additions;
+      diagnostics = result.diagnostics // rewrittenDiagnostics;
+      roots = internal.unique (result.roots ++ rewrittenRoots);
+    };
+
+  combine =
+    reports:
+    builtins.foldl' mergeOne {
+      inherit format version;
+      sources = { };
+      diagnostics = { };
+      roots = [ ];
+    } reports;
+
+  validate = graphInspection;
+
+  withValidation =
+    report:
+    let
+      normalized = normalize report;
+    in
+    combine [
+      normalized
+      (validationReport normalized)
+    ];
+
+  diagnosticIds = report: builtins.attrNames (normalize report).diagnostics;
+
+  idsBySeverity =
+    severity: report:
+    let
+      normalized = normalize report;
+    in
+    builtins.filter (
+      id:
+      let
+        value = normalized.diagnostics.${id};
+      in
+      (if builtins.isAttrs value then value.severity or "error" else "error") == severity
+    ) (builtins.attrNames normalized.diagnostics);
+
+  rootIdsBySeverity =
+    severity: report:
+    let
+      normalized = normalize report;
+      matchingRoots = builtins.filter (
+        id:
+        builtins.hasAttr id normalized.diagnostics
+        &&
+          (
+            let
+              value = normalized.diagnostics.${id};
+            in
+            if builtins.isAttrs value then value.severity or "error" else "error"
+          ) == severity
+      ) normalized.roots;
+    in
+    if matchingRoots != [ ] then matchingRoots else idsBySeverity severity normalized;
+
+  errors = idsBySeverity "error";
+  warnings = idsBySeverity "warning";
+  advice = idsBySeverity "advice";
+
+  hasErrors = report: errors report != [ ];
+  hasWarnings = report: warnings report != [ ];
+
+  withRoots =
+    roots: report: normalize report // { roots = internal.unique (internal.stringsOnly roots); };
+in
+{
+  inherit
+    advice
+    combine
+    diagnosticIds
+    errors
+    format
+    fromList
+    hasErrors
+    hasWarnings
+    idsBySeverity
+    make
+    normalize
+    rootIdsBySeverity
+    validate
+    validationReport
+    version
+    warnings
+    withRoots
+    withValidation
+    ;
+}
