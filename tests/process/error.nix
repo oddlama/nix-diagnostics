@@ -29,6 +29,12 @@ let
   );
 in
 diagnostics.guard {
-  report = diagnostics.report.fromList [ problem ];
+  report = diagnostics.report.fromList [
+    problem
+    (diagnostics.error {
+      code = "process.second-error";
+      message = "independent second error";
+    })
+  ];
   value = 42;
 }

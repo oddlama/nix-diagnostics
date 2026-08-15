@@ -39,6 +39,7 @@ expect_in "error: [process.error] process-level error" "$tmp/error.stderr"
 expect_in "process-test.nix:1:1" "$tmp/error.stderr"
 expect_in "declared here" "$tmp/error.stderr"
 expect_in "help: fix the process test" "$tmp/error.stderr"
+expect_in "error[process.second-error]: independent second error" "$tmp/error.stderr"
 
 nix_eval warning >"$tmp/warning.stdout" 2>"$tmp/warning.stderr"
 expect_in "42" "$tmp/warning.stdout"
