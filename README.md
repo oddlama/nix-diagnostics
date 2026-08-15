@@ -206,9 +206,9 @@ report = d.report.combine [
 ];
 ```
 
-Compatible source and diagnostic entries are deduplicated. Conflicting IDs inside
-one report are rejected because their references are ambiguous. When combining
-separate reports, report scope makes that ambiguity resolvable: conflicting IDs
+Report-local IDs are non-empty strings of at most 256 bytes. Compatible source
+and diagnostic entries are deduplicated. Conflicting IDs inside one report are
+rejected because their references are ambiguous. When combining separate reports, report scope makes that ambiguity resolvable: conflicting IDs
 are renamed deterministically and known references are rewritten to match. If a
 producer needs to inspect graph problems before guarding a value:
 

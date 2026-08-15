@@ -19,7 +19,7 @@ let
     if attempted.success && builtins.isAttrs attempted.value then
       (source.normalize attempted.value).id
     else
-      internal.safeString "<missing-source>" value;
+      internal.safeId "<missing-source>" value;
 
   edit =
     specification:

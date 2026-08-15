@@ -89,7 +89,7 @@ let
   mapReference =
     mapping: value:
     let
-      id = internal.safeString null value;
+      id = internal.safeId null value;
     in
     if id == null then value else mapping.${id} or id;
 
@@ -314,7 +314,7 @@ let
         if explicitRoots == null || !builtins.isList explicitRoots then
           assigned.ids
         else
-          internal.stringsOnly explicitRoots;
+          internal.idsOnly explicitRoots;
       roots = internal.unique (requestedRoots ++ issueAssigned.ids);
       safeSources = builtins.foldl' (
         values: conflict:
@@ -353,7 +353,7 @@ let
       snippets = internal.safeString "inherit" (attrs.snippets or "inherit");
     in
     {
-      source = internal.safeString "<missing-source>" (attrs.source or "<missing-source>");
+      source = internal.safeId "<missing-source>" (attrs.source or "<missing-source>");
       span = span.normalize (attrs.span or { });
       primary = internal.safeBool false (attrs.primary or false);
       snippets =
@@ -424,9 +424,10 @@ let
     && builtins.isAttrs (attempted.value.sources or null)
     && builtins.isAttrs (attempted.value.diagnostics or null)
     && builtins.isList (attempted.value.roots or null)
-    &&
-      builtins.length (internal.stringsOnly attempted.value.roots)
-      == builtins.length attempted.value.roots;
+    && builtins.length (internal.idsOnly attempted.value.roots) == builtins.length attempted.value.roots
+    && builtins.all (id: internal.safeId null id != null) (
+      builtins.attrNames attempted.value.sources ++ builtins.attrNames attempted.value.diagnostics
+    );
 
   fromWire =
     value:
@@ -468,7 +469,7 @@ let
         inherit format version;
         sources = internal.mapAttrs normalizeWireSource attrs.sources;
         diagnostics = internal.mapAttrs normalizeWireDiagnostic attrs.diagnostics;
-        roots = internal.unique (internal.stringsOnly attrs.roots);
+        roots = internal.unique (internal.idsOnly attrs.roots);
       };
 
   isWire = hasWireShape;
@@ -494,8 +495,7 @@ let
     if !builtins.hasAttr id known || !builtins.isAttrs known.${id} then
       [ ]
     else
-      internal.stringsOnly (known.${id}.causes or [ ])
-      ++ internal.stringsOnly (known.${id}.related or [ ]);
+      internal.idsOnly (known.${id}.causes or [ ]) ++ internal.idsOnly (known.${id}.related or [ ]);
 
   reachableFrom =
     known: roots:
@@ -542,7 +542,7 @@ let
             };
     in
     walk {
-      pending = internal.stringsOnly roots;
+      pending = internal.idsOnly roots;
       seen = { };
       values = [ ];
       steps = 0;
@@ -564,7 +564,7 @@ let
       known = report.diagnostics;
       reachable = reachableFrom known report.roots;
       active = reachable.values;
-      rootIds = internal.stringsOnly report.roots;
+      rootIds = internal.idsOnly report.roots;
       selectedRootIds = internal.take graphLimits.maxEdges rootIds;
       rootEdges = builtins.map (to: {
         from = null;
@@ -580,8 +580,8 @@ let
             else
               let
                 value = known.${from};
-                causes = if builtins.isAttrs value then internal.stringsOnly (value.causes or [ ]) else [ ];
-                related = if builtins.isAttrs value then internal.stringsOnly (value.related or [ ]) else [ ];
+                causes = if builtins.isAttrs value then internal.idsOnly (value.causes or [ ]) else [ ];
+                related = if builtins.isAttrs value then internal.idsOnly (value.related or [ ]) else [ ];
                 remaining = graphLimits.maxEdges - builtins.length state.edges;
                 selectedCauses = internal.take remaining causes;
                 remainingAfterCauses = remaining - builtins.length selectedCauses;
@@ -795,7 +795,7 @@ let
         &&
           builtins.any (hasSeverity severity normalized.diagnostics)
             (reachableFrom normalized.diagnostics [ root ]).values
-      ) (internal.stringsOnly normalized.roots);
+      ) (internal.idsOnly normalized.roots);
     in
     if matchingRoots != [ ] then matchingRoots else idsBySeverity severity normalized;
 
@@ -807,7 +807,7 @@ let
   hasWarnings = report: warnings report != [ ];
 
   withRoots =
-    roots: report: normalize report // { roots = internal.unique (internal.stringsOnly roots); };
+    roots: report: normalize report // { roots = internal.unique (internal.idsOnly roots); };
 in
 {
   inherit

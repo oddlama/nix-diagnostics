@@ -19,6 +19,8 @@ let
 
   normalizeOptionalString = value: internal.safeString null value;
 
+  normalizeCode = value: internal.safeId "diagnostics::uncoded" value;
+
   normalize =
     value:
     let
@@ -27,9 +29,9 @@ let
       labels = builtins.map label.normalize (internal.asList (attrs.labels or [ ]));
     in
     {
-      id = normalizeOptionalString (attrs.id or null);
+      id = internal.safeId null (attrs.id or null);
       severity = normalizeSeverity (attrs.severity or "error");
-      code = internal.safeString "diagnostics::uncoded" (attrs.code or "diagnostics::uncoded");
+      code = normalizeCode (attrs.code or "diagnostics::uncoded");
       message = internal.safeString "invalid diagnostic message" (
         attrs.message or "invalid diagnostic message"
       );
@@ -37,8 +39,8 @@ let
       inherit labels;
       help = internal.stringsOnly (attrs.help or [ ]);
       notes = internal.stringsOnly (attrs.notes or [ ]);
-      causes = internal.stringsOnly (attrs.causes or [ ]);
-      related = internal.stringsOnly (attrs.related or [ ]);
+      causes = internal.idsOnly (attrs.causes or [ ]);
+      related = internal.idsOnly (attrs.related or [ ]);
       suggestions =
         let
           attempted = builtins.tryEval (attrs.suggestions or [ ]);
@@ -107,7 +109,7 @@ let
           { };
     };
 
-  identify = value: diagnostic: normalize diagnostic // { id = internal.safeString null value; };
+  identify = value: diagnostic: normalize diagnostic // { id = internal.safeId null value; };
 
   sources = diagnostic: builtins.map (item: item.source) (normalize diagnostic).labels;
 

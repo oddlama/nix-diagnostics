@@ -37,7 +37,7 @@ let
     normalized
     // {
       __nixDiagnosticsSource = true;
-      id = internal.safeString "source-${fingerprint}" (specification.id or "source-${fingerprint}");
+      id = internal.safeId "source-${fingerprint}" (specification.id or "source-${fingerprint}");
     };
 
   file =

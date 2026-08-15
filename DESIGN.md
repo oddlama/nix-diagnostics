@@ -217,8 +217,10 @@ This permits:
 - compact serialization
 - deterministic traversal
 
-A simple `reports.fromList` helper may assign positional report-local IDs when no
-edges are needed. Semantic producers such as Quiver should assign stable IDs from
+Report-local IDs are non-empty strings of at most 256 bytes. Native empty or
+oversized IDs fall back to generated IDs; foreign wire reports with invalid keys
+or roots are rejected during admission. A simple `reports.fromList` helper may
+assign positional report-local IDs when no edges are needed. Semantic producers such as Quiver should assign stable IDs from
 the producing validator/rule invocation, subject, code, and local ordinal. A
 message string is never identity. Conflicting explicit IDs inside one report are
 protocol errors: unlike report combination, there is no enclosing scope which can

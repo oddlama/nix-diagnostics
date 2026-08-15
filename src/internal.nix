@@ -174,6 +174,23 @@ let
     in
     if attempted.success && builtins.isBool attempted.value then attempted.value else fallback;
 
+  safeId =
+    fallback: value:
+    let
+      safe = safeString null value;
+    in
+    if safe != null && safe != "" && stringLength safe <= 256 then safe else fallback;
+
+  idsOnly =
+    values:
+    concatMap (
+      value:
+      let
+        safe = safeId null value;
+      in
+      if safe == null then [ ] else [ safe ]
+    ) (asList values);
+
   forceTry = value: builtins.tryEval (builtins.deepSeq value value);
 
   jsonResult =
@@ -248,6 +265,7 @@ in
     drop
     filterAttrs
     forceTry
+    idsOnly
     indent
     indexOf
     jsonSafe
@@ -257,6 +275,7 @@ in
     padLeft
     repeat
     safeBool
+    safeId
     safeInt
     safeString
     splitLines

@@ -78,7 +78,7 @@ let
     }
     // (
       if raw ? rootIds && builtins.isList raw.rootIds then
-        { rootIds = internal.stringsOnly raw.rootIds; }
+        { rootIds = internal.idsOnly raw.rootIds; }
       else
         { }
     );

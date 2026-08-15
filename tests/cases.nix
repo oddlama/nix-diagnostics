@@ -1005,6 +1005,34 @@ in
       ];
   }
   {
+    name = "empty native IDs fall back to generated report-local IDs";
+    ok =
+      (d.report.fromList [
+        (d.error {
+          id = "";
+          message = "empty ID";
+          causes = [ "" ];
+        })
+      ]).roots == [ "diagnostic-0" ];
+  }
+  {
+    name = "wire admission rejects oversized report-local IDs";
+    ok =
+      let
+        oversized = builtins.concatStringsSep "" (builtins.genList (_: "x") 300);
+        admitted = d.report.fromWire {
+          format = "nix-diagnostics";
+          version = 1;
+          sources = { };
+          diagnostics = {
+            "${oversized}" = ambiguousReport.diagnostics."diagnostic-0";
+          };
+          roots = [ oversized ];
+        };
+      in
+      contains "[diagnostics::invalid-report]" (d.render.compact admitted);
+  }
+  {
     name = "combining reports rewrites colliding diagnostic and source IDs";
     ok =
       builtins.length collisionCombined.roots == 2
