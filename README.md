@@ -48,15 +48,13 @@ Nix.
 
 ### Add the flake
 
-While this library is vendored in another repository, add its directory as a
-flake input. The URL can later be replaced by the standalone repository without
-changing the library API.
+Add the standalone flake as an input:
 
 ```nix
 {
   nixConfig.extra-experimental-features = [ "pipe-operators" ];
 
-  inputs.nix-diagnostics.url = "path:./nix-diagnostics";
+  inputs.nix-diagnostics.url = "github:oddlama/nix-diagnostics";
 
   outputs = { nix-diagnostics, ... }:
     let
@@ -68,9 +66,17 @@ changing the library API.
 }
 ```
 
-The library can also be imported directly: use `import ./src` from a standalone
-checkout or `import ./nix-diagnostics/src` while it is vendored here. Pipe
-operators are only required for the pipeline style used in the examples.
+The library can also be imported directly with `import ./src` from a standalone
+checkout. During development, consumers can substitute a local checkout without
+changing or relocking their declared input:
+
+```sh
+nix eval \
+  --override-input nix-diagnostics path:../nix-diagnostics \
+  .#your-output
+```
+
+Pipe operators are only required for the pipeline style used in the examples.
 
 ### Create a diagnostic
 
@@ -290,6 +296,10 @@ library (check it out).
 `nix-diagnostics` is an independent pure-Nix implementation and does not depend
 on miette at runtime. Many thanks to its authors and contributors for building a
 very good thing to learn from.
+
+## License
+
+Licensed under the [Apache License 2.0](./LICENSE).
 
 ## Development
 
