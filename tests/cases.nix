@@ -460,6 +460,30 @@ let
   ];
   hugeTextRendered = d.render.custom { maxTextBytes = 64; } hugeTextReport;
 
+  renderBudgetReport = d.report.make {
+    diagnostics = [
+      (d.error {
+        id = "budget-root";
+        code = "test.budget-root";
+        message = "budget root";
+        causes = builtins.genList (index: "budget-${toString index}") 5;
+      })
+    ]
+    ++ builtins.genList (
+      index:
+      d.error {
+        id = "budget-${toString index}";
+        code = "test.budget-child";
+        message = "budget child ${toString index}";
+      }
+    ) 5;
+    roots = [ "budget-root" ];
+  };
+  renderBudgetOutput = d.render.custom {
+    maxRenderedDiagnostics = 3;
+    maxRelationsPerDiagnostic = 10;
+  } renderBudgetReport;
+
   malformedReport = {
     format = "nix-diagnostics";
     version = 1;
@@ -968,6 +992,14 @@ in
       builtins.stringLength hugeTextRendered < 1000
       && contains "..." hugeTextRendered
       && !contains hugeText hugeTextRendered;
+  }
+  {
+    name = "one global budget bounds nested diagnostic rendering";
+    ok =
+      contains "budget child 0" renderBudgetOutput
+      && contains "budget child 1" renderBudgetOutput
+      && !contains "budget child 2" renderBudgetOutput
+      && contains "3 additional relations omitted" renderBudgetOutput;
   }
   {
     name = "custom renderer options are normalized and clamped";

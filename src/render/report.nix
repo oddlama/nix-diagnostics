@@ -47,6 +47,9 @@ let
       contextLines = boundedInt 0 100 base.contextLines (raw.contextLines or base.contextLines);
       tabWidth = boundedInt 1 16 base.tabWidth (raw.tabWidth or base.tabWidth);
       maxDiagnostics = boundedInt 1 1000 base.maxDiagnostics (raw.maxDiagnostics or base.maxDiagnostics);
+      maxRenderedDiagnostics = boundedInt 1 10000 base.maxRenderedDiagnostics (
+        raw.maxRenderedDiagnostics or base.maxRenderedDiagnostics
+      );
       maxRelatedDepth = boundedInt 0 100 base.maxRelatedDepth (
         raw.maxRelatedDepth or base.maxRelatedDepth
       );
@@ -137,24 +140,36 @@ let
     options: kind: value:
     "  = ${kind}: ${truncateText options "invalid ${kind}" value}";
 
-  renderDiagnostic =
+  renderDiagnosticResult =
     {
       report,
       options,
       id,
+      remaining,
       loadedSources ? { },
       depth ? 0,
       visited ? { },
       topLevel ? false,
     }:
-    if depth > options.maxRelatedDepth then
-      "... diagnostic relation depth limit reached"
+    let
+      leaf = text: {
+        inherit text;
+        remaining = internal.max 0 (remaining - 1);
+      };
+    in
+    if remaining <= 0 then
+      {
+        text = "... diagnostic rendering limit reached";
+        remaining = 0;
+      }
+    else if depth > options.maxRelatedDepth then
+      leaf "... diagnostic relation depth limit reached"
     else if builtins.hasAttr id visited then
-      "... diagnostic cycle to ${id}"
+      leaf "... diagnostic cycle to ${id}"
     else if !builtins.hasAttr id report.diagnostics then
-      "[diagnostics::missing] referenced diagnostic ${id} is missing"
+      leaf "[diagnostics::missing] referenced diagnostic ${id} is missing"
     else if !builtins.isAttrs report.diagnostics.${id} then
-      "[diagnostics::invalid-diagnostic] diagnostic ${id} is malformed"
+      leaf "[diagnostics::invalid-diagnostic] diagnostic ${id} is malformed"
     else
       let
         diagnostic = report.diagnostics.${id};
@@ -202,45 +217,78 @@ let
         boundedCauses = bound options.maxRelationsPerDiagnostic (diagnostic.causes or [ ]);
         remainingRelations = options.maxRelationsPerDiagnostic - builtins.length boundedCauses.selected;
         boundedRelated = bound remainingRelations (diagnostic.related or [ ]);
-        causes = builtins.map (
-          cause:
-          "caused by:\n"
-          + internal.indent "  " (renderDiagnostic {
-            inherit report options loadedSources;
-            id = internal.safeString "<invalid-reference>" cause;
-            depth = depth + 1;
-            visited = nextVisited;
-          })
-        ) boundedCauses.selected;
-        related = builtins.map (
-          item:
-          "related:\n"
-          + internal.indent "  " (renderDiagnostic {
-            inherit report options loadedSources;
-            id = internal.safeString "<invalid-reference>" item;
-            depth = depth + 1;
-            visited = nextVisited;
-          })
-        ) boundedRelated.selected;
-        omittedRelations = boundedCauses.omitted + boundedRelated.omitted;
+        relationItems =
+          builtins.map (id: {
+            heading = "caused by:";
+            inherit id;
+          }) boundedCauses.selected
+          ++ builtins.map (id: {
+            heading = "related:";
+            inherit id;
+          }) boundedRelated.selected;
+        relationState =
+          builtins.foldl'
+            (
+              state: relation:
+              if state.remaining <= 0 then
+                state // { omitted = state.omitted + 1; }
+              else
+                let
+                  nested = renderDiagnosticResult {
+                    inherit report options loadedSources;
+                    id = internal.safeString "<invalid-reference>" relation.id;
+                    inherit (state) remaining;
+                    depth = depth + 1;
+                    visited = nextVisited;
+                  };
+                in
+                {
+                  inherit (nested) remaining;
+                  inherit (state) omitted;
+                  lines = state.lines ++ [
+                    "${relation.heading}\n${internal.indent "  " nested.text}"
+                  ];
+                }
+            )
+            {
+              remaining = remaining - 1;
+              omitted = 0;
+              lines = [ ];
+            }
+            relationItems;
+        omittedRelations = boundedCauses.omitted + boundedRelated.omitted + relationState.omitted;
+        text = builtins.concatStringsSep "\n" (
+          [ (headline options topLevel diagnostic) ]
+          ++ labels
+          ++ omission "labels" boundedLabels.omitted
+          ++ contexts
+          ++ omission "context entries" boundedContexts.omitted
+          ++ notes
+          ++ omission "notes" boundedNotes.omitted
+          ++ help
+          ++ omission "help entries" boundedHelp.omitted
+          ++ url
+          ++ suggestions
+          ++ omission "suggestions" boundedSuggestions.omitted
+          ++ relationState.lines
+          ++ omission "relations" omittedRelations
+        );
       in
-      builtins.concatStringsSep "\n" (
-        [ (headline options topLevel diagnostic) ]
-        ++ labels
-        ++ omission "labels" boundedLabels.omitted
-        ++ contexts
-        ++ omission "context entries" boundedContexts.omitted
-        ++ notes
-        ++ omission "notes" boundedNotes.omitted
-        ++ help
-        ++ omission "help entries" boundedHelp.omitted
-        ++ url
-        ++ suggestions
-        ++ omission "suggestions" boundedSuggestions.omitted
-        ++ causes
-        ++ related
-        ++ omission "relations" omittedRelations
-      );
+      {
+        inherit text;
+        inherit (relationState) remaining;
+      };
+
+  renderDiagnostic =
+    arguments:
+    (renderDiagnosticResult (
+      arguments
+      // {
+        remaining =
+          arguments.remaining
+            or (arguments.options.maxRenderedDiagnostics or profiles.default.maxRenderedDiagnostics);
+      }
+    )).text;
 
   selectRootIds = options: report: options.rootIds or report.roots;
 
@@ -252,18 +300,39 @@ let
       requested = selectRootIds options report;
       selected = internal.take options.maxDiagnostics requested;
       loadedSources = internal.mapAttrs (_: sourceRenderer.load options) report.sources;
-      rendered = builtins.genList (
-        index:
-        renderDiagnostic {
-          inherit report options loadedSources;
-          id = internal.safeString "<invalid-root>" (builtins.elemAt selected index);
-          topLevel = options.throwStyle && index == 0;
-        }
-      ) (builtins.length selected);
-      omitted = builtins.length requested - builtins.length selected;
+      rootState =
+        builtins.foldl'
+          (
+            state: id:
+            if state.remaining <= 0 then
+              state // { omitted = state.omitted + 1; }
+            else
+              let
+                rendered = renderDiagnosticResult {
+                  inherit report options loadedSources;
+                  id = internal.safeString "<invalid-root>" id;
+                  inherit (state) remaining;
+                  topLevel = options.throwStyle && state.index == 0;
+                };
+              in
+              {
+                inherit (rendered) remaining;
+                inherit (state) omitted;
+                index = state.index + 1;
+                rendered = state.rendered ++ [ rendered.text ];
+              }
+          )
+          {
+            remaining = options.maxRenderedDiagnostics;
+            index = 0;
+            omitted = 0;
+            rendered = [ ];
+          }
+          selected;
+      omitted = builtins.length requested - builtins.length selected + rootState.omitted;
     in
     builtins.concatStringsSep "\n\n" (
-      rendered
+      rootState.rendered
       ++ (if omitted > 0 then [ "... ${toString omitted} additional diagnostics omitted" ] else [ ])
     );
 

@@ -242,6 +242,7 @@ d.render.compact report   # Short source-free summaries
 d.render.custom {
   contextLines = 2;
   maxDiagnostics = 50;
+  maxRenderedDiagnostics = 200; # roots plus nested relations
   maxLabelsPerDiagnostic = 20;
   maxSourceLines = 20;
   maxLineBytes = 300;

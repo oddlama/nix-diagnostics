@@ -524,6 +524,7 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
   sourceLoading = "declared-files"; # declared-files | embedded-only
   tabWidth = 4;
   maxDiagnostics = 20;
+  maxRenderedDiagnostics = 200; # global roots + nested relations
   maxRelatedDepth = 8;
   maxLabelsPerDiagnostic = 16;
   maxRelationsPerDiagnostic = 32;
@@ -542,7 +543,9 @@ edges, causal depth, and findings. Reaching a limit produces a blocking
 the evaluator.
 
 Renderer limits prevent a large invalid graph or generated source from flooding an error.
-Options are type-checked and clamped to hard safety ceilings. Messages, codes,
+Options are type-checked and clamped to hard safety ceilings. A global diagnostic
+budget is consumed sequentially across roots and nested relations, preventing a
+highly shared or branching graph from expanding exponentially. Messages, codes,
 notes, help, context, suggestion summaries, URLs, and label text have individual
 byte limits in addition to collection limits. The source window is
 shifted when necessary so a line cap never removes the labeled line, long lines

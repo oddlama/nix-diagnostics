@@ -7,6 +7,7 @@ let
     contextLines = 1;
     tabWidth = 4;
     maxDiagnostics = 20;
+    maxRenderedDiagnostics = 200;
     maxRelatedDepth = 8;
     maxLabelsPerDiagnostic = 16;
     maxRelationsPerDiagnostic = 32;
