@@ -125,6 +125,56 @@ let
   ];
   positionedRender = d.render.default positionedReport;
 
+  policyFileSource = d.source.file {
+    path = ./fixtures/diagnostic-position.nix;
+    name = "policy-file.nix";
+  };
+  policyFileReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.source-policy";
+        message = "source loading policy";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = policyFileSource;
+          span = d.span.point {
+            line = 3;
+            column = 3;
+          };
+          message = "file label";
+        }
+      )
+    )
+  ];
+  embeddedOnlyRendered = d.render.custom {
+    sourceLoading = "embedded-only";
+  } policyFileReport;
+
+  staleSource = d.source.inline {
+    name = "stale.nix";
+    content = "staleContent = true;\n";
+    hash = builtins.hashString "sha256" "different content";
+  };
+  staleSourceReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.stale-source";
+        message = "stale source";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = staleSource;
+          span = d.span.point {
+            line = 1;
+            column = 1;
+          };
+        }
+      )
+    )
+  ];
+  staleSourceRendered = d.render.default staleSourceReport;
+
   cause =
     d.error {
       code = "test.root";
@@ -710,6 +760,18 @@ in
   {
     name = "unsafeGetAttrPos source can be rendered directly";
     ok = positionLabel != null && contains "broken = 123;" positionedRender;
+  }
+  {
+    name = "embedded-only rendering never reads declared file sources";
+    ok =
+      contains "file source loading disabled" embeddedOnlyRendered
+      && !contains "broken = 123;" embeddedOnlyRendered;
+  }
+  {
+    name = "source hash mismatches suppress stale excerpts";
+    ok =
+      contains "source hash mismatch" staleSourceRendered
+      && !contains "staleContent = true;" staleSourceRendered;
   }
   {
     name = "causal graph renders causes";

@@ -124,7 +124,9 @@ error[provider.ambiguous]: multiple providers match the blog executor
 
 A diagnostic may cite several sources. Sources can be inline text, generated
 text, files loaded lazily during rendering, or location-only descriptors for
-sensitive data.
+sensitive data. A declared SHA-256 content hash is verified before an excerpt is
+shown; stale content degrades to its location instead of presenting the wrong
+line.
 
 ### Guard a value
 
@@ -208,13 +210,17 @@ d.render.custom {
   maxLabelsPerDiagnostic = 20;
   maxSourceLines = 20;
   maxLineBytes = 300;
+  sourceLoading = "embedded-only"; # or "declared-files"
 } report
 ```
 
 Rendering options are normalized and clamped to hard safety ceilings. Collection
 and source-window truncation is explicit, and the labeled line remains visible
 even under tight limits. Rendering is deterministic and deliberately avoids
-terminal detection, ANSI color, and guesses about display width. Optional presentation tooling can always
+terminal detection, ANSI color, and guesses about display width. The default
+profile allows file origins created by trusted native producers. Use
+`sourceLoading = "embedded-only"` when rendering an untrusted wire report so it
+cannot request reads from host or store paths. Optional presentation tooling can always
 be added later without changing the report protocol.
 
 ## Main API

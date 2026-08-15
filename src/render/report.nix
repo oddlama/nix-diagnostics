@@ -37,6 +37,13 @@ let
         else
           "unicode";
       snippets = internal.safeBool base.snippets (raw.snippets or base.snippets);
+      sourceLoading =
+        if
+          internal.safeString base.sourceLoading (raw.sourceLoading or base.sourceLoading) == "embedded-only"
+        then
+          "embedded-only"
+        else
+          "declared-files";
       contextLines = boundedInt 0 100 base.contextLines (raw.contextLines or base.contextLines);
       tabWidth = boundedInt 1 16 base.tabWidth (raw.tabWidth or base.tabWidth);
       maxDiagnostics = boundedInt 1 1000 base.maxDiagnostics (raw.maxDiagnostics or base.maxDiagnostics);

@@ -3,6 +3,7 @@ let
     mode = "graphical";
     charset = "unicode";
     snippets = true;
+    sourceLoading = "declared-files";
     contextLines = 1;
     tabWidth = 4;
     maxDiagnostics = 20;

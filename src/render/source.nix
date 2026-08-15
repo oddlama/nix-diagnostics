@@ -1,35 +1,59 @@
 { internal }:
 let
   load =
-    source:
+    options: source:
     let
-      embedded = source.content or null;
+      embedded = internal.safeString null (source.content or null);
       origin = source.origin or { };
-      path = origin.path or null;
+      path = internal.safeString null (origin.path or null);
+      fileLoadingAllowed = options.sourceLoading == "declared-files";
       attempted =
-        if embedded != null && builtins.isString embedded then
+        if embedded != null then
           {
             success = true;
             value = embedded;
+            reason = null;
           }
-        else if path != null && builtins.isString path then
+        else if path != null && fileLoadingAllowed then
           internal.forceTry (builtins.readFile path)
+          // {
+            reason = "unavailable";
+          }
         else
           {
             success = false;
             value = null;
+            reason = if path != null then "loading-disabled" else "unavailable";
           };
+      expectedHash = internal.safeString null (source.hash or null);
+      actualHash =
+        if attempted.success && builtins.isString attempted.value then
+          builtins.hashString "sha256" attempted.value
+        else
+          null;
+      stale = expectedHash != null && actualHash != null && expectedHash != actualHash;
     in
-    if attempted.success && builtins.isString attempted.value then
+    if attempted.success && builtins.isString attempted.value && !stale then
       {
         available = true;
         content = attempted.value;
+        reason = null;
       }
     else
       {
         available = false;
         content = null;
+        reason = if stale then "hash-mismatch" else attempted.reason;
       };
+
+  unavailableNote =
+    loaded:
+    if loaded.reason == "hash-mismatch" then
+      "source hash mismatch; location only"
+    else if loaded.reason == "loading-disabled" then
+      "file source loading disabled; location only"
+    else
+      "source unavailable; location only";
 
   byteLocation =
     content: offset:
@@ -224,11 +248,12 @@ let
         && (label.snippets or "inherit") != "location-only";
       loaded =
         if snippetAllowed then
-          load source
+          load options source
         else
           {
             available = false;
             content = null;
+            reason = null;
           };
       location = resolveSpan loaded.content (label.span or { });
       rawLocation = resolveSpan null (label.span or { });
@@ -244,7 +269,7 @@ let
     if !validLine then
       header
       + (if message == null then "" else "\n     = ${message}")
-      + (if snippetAllowed && !loaded.available then "\n     = source unavailable; location only" else "")
+      + (if snippetAllowed && !loaded.available then "\n     = ${unavailableNote loaded}" else "")
     else
       let
         requestedStart = internal.max 1 (start.line - options.contextLines);
@@ -328,17 +353,18 @@ let
             kind = "virtual";
           };
         };
+      snippetAllowed =
+        options.snippets
+        && (source.snippets or "allow") == "allow"
+        && (label.snippets or "inherit") != "location-only";
       loaded =
-        if
-          options.snippets
-          && (source.snippets or "allow") == "allow"
-          && (label.snippets or "inherit") != "location-only"
-        then
-          load source
+        if snippetAllowed then
+          load options source
         else
           {
             available = false;
             content = null;
+            reason = null;
           };
       location = resolveSpan loaded.content (label.span or { });
       rawLocation = resolveSpan null (label.span or { });
@@ -357,6 +383,7 @@ let
       else
         ""
     )
+    + (if snippetAllowed && !loaded.available then "\nSource: ${unavailableNote loaded}" else "")
     + (
       let
         message = internal.safeString null (label.message or null);

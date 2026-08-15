@@ -3,6 +3,13 @@ let
   normalizeSnippetPolicy =
     value: if internal.safeString "allow" value == "location-only" then "location-only" else "allow";
 
+  normalizeHash =
+    value:
+    let
+      safe = internal.safeString null value;
+    in
+    if safe != null && builtins.match "[0-9a-f]{64}" safe != null then safe else null;
+
   make =
     specification:
     let
@@ -23,7 +30,7 @@ let
               { kind = "virtual"; }
           );
         content = if sensitive then null else internal.safeString null (specification.content or null);
-        hash = if sensitive then null else internal.safeString null (specification.hash or null);
+        hash = if sensitive then null else normalizeHash (specification.hash or null);
       };
       fingerprint = builtins.hashString "sha256" (builtins.toJSON normalized);
     in
