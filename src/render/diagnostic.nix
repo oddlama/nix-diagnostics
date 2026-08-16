@@ -5,6 +5,7 @@
 }:
 let
   ansi = import ./ansi.nix;
+  suggestionRenderer = import ./suggestion.nix { inherit ansi internal; };
 
   bound =
     limit: values:
@@ -50,19 +51,6 @@ let
       "${if code == "" then "" else "${paint.code "[${code}]"} "}${paint.bold message}"
     else
       "${styledSeverity}${codeSuffix}: ${paint.bold message}";
-
-  renderSuggestion =
-    options: suggestion:
-    let
-      text =
-        if builtins.isAttrs suggestion then
-          "  = suggestion: ${
-              truncateText options "suggested change" (suggestion.message or "suggested change")
-            }"
-        else
-          "  = suggestion: suggested change";
-    in
-    (ansi.style options).suggestion text;
 
   renderText =
     options: kind: value:
@@ -168,7 +156,17 @@ let
               ((ansi.style options).url "  = more information: ${truncateText options "invalid URL" safeUrl}")
             ];
         boundedSuggestions = bound options.maxSuggestionsPerDiagnostic (diagnostic.suggestions or [ ]);
-        suggestions = builtins.map (renderSuggestion options) boundedSuggestions.selected;
+        suggestions = builtins.map (
+          suggestion:
+          suggestionRenderer.render {
+            inherit
+              loadedSources
+              options
+              report
+              suggestion
+              ;
+          }
+        ) boundedSuggestions.selected;
         boundedContexts = bound options.maxContextsPerDiagnostic (diagnostic.context or [ ]);
         contexts = internal.concatMap (
           value:

@@ -17,6 +17,7 @@ let
     maxNotesPerDiagnostic = 32;
     maxHelpPerDiagnostic = 32;
     maxSuggestionsPerDiagnostic = 32;
+    maxSuggestionEditsPerSuggestion = 8;
     maxContextsPerDiagnostic = 64;
     maxSourceLines = 24;
     maxLineBytes = 4096;

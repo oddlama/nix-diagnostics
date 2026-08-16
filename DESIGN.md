@@ -303,8 +303,10 @@ comes later:
 descriptors until report construction, where they are registered and replaced by
 report-local IDs. It also normalizes spans/replacements and admits only SHA-256
 expected hashes. Requested `machine` applicability is downgraded to `maybe` when
-there are no edits or any edit lacks an expected hash. A renderer may show the
-suggestion without applying it. An editing tool must validate every expected hash
+there are no edits or any edit lacks an expected hash. Graphical and narrated
+renderers show bounded applicability, location, and replacement previews; compact
+rendering retains only the summary. Rendering never applies an edit. An editing
+tool must validate every expected hash
 against current content before applying machine edits and must reject overlapping edits unless it defines an
 explicit ordering policy.
 
@@ -595,7 +597,7 @@ A useful renderer is feasible with builtins:
    ambiguous.
 9. Render additional source groups/windows under the same diagnostic, then
    traverse causes and related diagnostics with visited/depth guards.
-10. Append notes, help, URLs, and structured suggestion summaries.
+10. Append notes, help, URLs, and bounded structured suggestion edit previews.
 
 Rail batches are bounded so an unusually label-dense window cannot consume the
 entire configured terminal width. The layout is intentionally deterministic
@@ -731,7 +733,9 @@ cascades while preserving blocked diagnostics and causal edges for inspection.
 - Implemented: merged straightforward overlapping context windows.
 - Implemented: deterministic same-line, nested, and multi-line span rails with
   primary/secondary distinctions and endpoint-preserving omissions.
-- Add suggestion previews and Quiver-aware causal summaries.
+- Implemented: bounded suggestion applicability, location, and replacement
+  previews.
+- Add Quiver-aware causal summaries.
 - Profile representative large reports and tune the implemented safety limits.
 
 ### D4: optional enrichment

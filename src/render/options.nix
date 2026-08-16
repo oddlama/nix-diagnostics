@@ -69,6 +69,9 @@ let
       maxSuggestionsPerDiagnostic = boundedInt 0 256 base.maxSuggestionsPerDiagnostic (
         raw.maxSuggestionsPerDiagnostic or base.maxSuggestionsPerDiagnostic
       );
+      maxSuggestionEditsPerSuggestion = boundedInt 0 64 base.maxSuggestionEditsPerSuggestion (
+        raw.maxSuggestionEditsPerSuggestion or base.maxSuggestionEditsPerSuggestion
+      );
       maxContextsPerDiagnostic = boundedInt 0 512 base.maxContextsPerDiagnostic (
         raw.maxContextsPerDiagnostic or base.maxContextsPerDiagnostic
       );

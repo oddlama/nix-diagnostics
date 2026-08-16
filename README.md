@@ -155,8 +155,8 @@ the wrong line.
 
 ### Add a structured suggestion
 
-Suggestions remain useful data even though the pure-Nix renderer currently shows
-only their summary:
+Suggestions remain structured data. The pure-Nix renderer shows applicability,
+edit locations, and bounded replacement previews without applying anything:
 
 ```nix
 suggestion = d.suggestion.make {
@@ -182,7 +182,9 @@ Source descriptors become report-local source IDs and are registered even when
 used only by an edit. Spans are normalized, invalid applicability values become
 `manual`, and malformed edits are discarded. A `machine` suggestion with no edits
 or any edit lacking `expectedHash` is downgraded to `maybe`. An editing tool must
-still verify every hash and reject conflicting edits before applying them.
+still verify every hash and reject conflicting edits before applying them. Compact
+rendering keeps only the suggestion summary; graphical and narrated rendering show
+up to `maxSuggestionEditsPerSuggestion` edit previews.
 
 ### Guard a value
 
@@ -291,6 +293,7 @@ d.render.custom {
   maxRenderedDiagnostics = 500;  # roots plus nested relations
   maxOutputBytes = 1048576;       # one budget across the complete rendering
   maxLabelsPerDiagnostic = 64;
+  maxSuggestionEditsPerSuggestion = 8;
   maxSourceLines = 24;
   sourceLoading = "declared-files"; # explicit authority to read declared paths
 } report

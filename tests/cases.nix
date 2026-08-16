@@ -1206,6 +1206,33 @@ let
       suggestions = [ structuredSuggestion ];
     })
   ];
+  structuredSuggestionRendered = d.render.default structuredSuggestionReport;
+  compactSuggestionRendered = d.render.compact structuredSuggestionReport;
+  manySuggestionEditsReport = d.report.fromList [
+    (d.error {
+      code = "test.many-suggestion-edits";
+      message = "many edits";
+      suggestions = [
+        (d.suggestion.make {
+          message = "replace several values";
+          edits = builtins.genList (
+            index:
+            d.suggestion.edit {
+              source = firstSource;
+              span = d.span.point {
+                line = 1;
+                column = index + 1;
+              };
+              replacement = toString index;
+            }
+          ) 5;
+        })
+      ];
+    })
+  ];
+  boundedSuggestionEditsRendered = d.render.custom {
+    maxSuggestionEditsPerSuggestion = 2;
+  } manySuggestionEditsReport;
   explicitSourceIdReport = d.report.make {
     sources = [ firstSource ];
     diagnostics = [
@@ -1837,6 +1864,23 @@ in
         ).source == firstSource.id
       && builtins.hasAttr firstSource.id structuredSuggestionReport.sources
       && builtins.isString (builtins.toJSON structuredSuggestionReport);
+  }
+  {
+    name = "structured suggestions render applicability and edit previews";
+    ok =
+      contains "suggestion (manual): replace it" structuredSuggestionRendered
+      && contains "first.nix:1:1" structuredSuggestionRendered
+      && contains "replace with \"fixed\"" structuredSuggestionRendered
+      && contains "suggestion (manual): replace it" compactSuggestionRendered
+      && !contains "replace with" compactSuggestionRendered;
+  }
+  {
+    name = "suggestion edit previews have a local renderer limit";
+    ok =
+      contains "replace with \"0\"" boundedSuggestionEditsRendered
+      && contains "replace with \"1\"" boundedSuggestionEditsRendered
+      && !contains "replace with \"2\"" boundedSuggestionEditsRendered
+      && contains "3 additional suggestion edits omitted" boundedSuggestionEditsRendered;
   }
   {
     name = "unsafe machine suggestions are downgraded";
