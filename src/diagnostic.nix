@@ -71,7 +71,8 @@ let
         );
     };
 
-  make = severity: specification: normalize (specification // { inherit severity; });
+  make =
+    severity: specification: normalize (internal.safeAttrs { } specification // { inherit severity; });
 
   error = make "error";
   warning = make "warning";

@@ -7,15 +7,16 @@ let
 
   point = position: {
     encoding = "line-column";
-    start = normalizePosition position;
+    start = normalizePosition (internal.safeAttrs { } position);
     end = null;
   };
 
   range =
     specification:
     let
-      start = normalizePosition (specification.start or { });
-      requestedEnd = normalizePosition (specification.end or start);
+      attrs = internal.safeAttrs { } specification;
+      start = normalizePosition (internal.safeAttrs { } (attrs.start or { }));
+      requestedEnd = normalizePosition (internal.safeAttrs start (attrs.end or start));
       endBeforeStart =
         requestedEnd.line < start.line
         || (requestedEnd.line == start.line && requestedEnd.column < start.column);
@@ -26,11 +27,16 @@ let
       inherit start end;
     };
 
-  bytes = specification: {
-    encoding = "utf8-bytes";
-    offset = internal.max 0 (internal.safeInt 0 (specification.offset or 0));
-    length = internal.max 0 (internal.safeInt 0 (specification.length or 0));
-  };
+  bytes =
+    specification:
+    let
+      attrs = internal.safeAttrs { } specification;
+    in
+    {
+      encoding = "utf8-bytes";
+      offset = internal.max 0 (internal.safeInt 0 (attrs.offset or 0));
+      length = internal.max 0 (internal.safeInt 0 (attrs.length or 0));
+    };
 
   normalize =
     value:

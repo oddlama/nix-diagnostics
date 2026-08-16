@@ -320,17 +320,22 @@ let
   make =
     specification:
     let
+      attrs = internal.safeAttrs { } specification;
+      attemptedDiagnostics = builtins.tryEval (attrs.diagnostics or [ ]);
       inputDiagnostics =
-        if builtins.isList (specification.diagnostics or [ ]) then
-          specification.diagnostics or [ ]
+        if attemptedDiagnostics.success && builtins.isList attemptedDiagnostics.value then
+          attemptedDiagnostics.value
         else
           [ ];
+      attemptedSources = builtins.tryEval (attrs.sources or { });
+      inputSources = if attemptedSources.success then attemptedSources.value else { };
+      attemptedRoots = builtins.tryEval (attrs.roots or null);
+      explicitRoots = if attemptedRoots.success then attemptedRoots.value else null;
       assigned = assignEntriesStrict "diagnostic" (normalizeDiagnostics inputDiagnostics);
       sourceAssigned = assignEntriesStrict "source" (
-        normalizeSourceEntries (specification.sources or { }) ++ collectSourceEntries inputDiagnostics
+        normalizeSourceEntries inputSources ++ collectSourceEntries inputDiagnostics
       );
       conflicts = internal.attrValues assigned.conflicts ++ internal.attrValues sourceAssigned.conflicts;
-      explicitRoots = specification.roots or null;
       validExplicitRoots = if builtins.isList explicitRoots then internal.idsOnly explicitRoots else [ ];
       invalidExplicitRoots =
         explicitRoots != null

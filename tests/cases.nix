@@ -1112,6 +1112,19 @@ let
     })
   ];
 
+  malformedConstructorValues = [
+    (d.error (_: true))
+    (d.label.primary (_: true))
+    (d.span.point (_: true))
+    (d.span.range (_: true))
+    (d.span.bytes (_: true))
+    (d.source.make (_: true))
+    (d.source.file (_: true))
+    (d.source.inline (_: true))
+    (d.source.generated (_: true))
+    (d.report.make (_: true))
+  ];
+
   unsafePayloadReport = d.report.fromList [
     (d.error {
       code = "test.unsafe-data";
@@ -1643,6 +1656,10 @@ in
       &&
         (builtins.head (builtins.tail structuredContextReport.diagnostics."diagnostic-0".context))
         .label.source == secondSource.id;
+  }
+  {
+    name = "public constructors contain malformed outer values";
+    ok = builtins.all (value: builtins.isString (builtins.toJSON value)) malformedConstructorValues;
   }
   {
     name = "non-JSON extension values are dropped during normalization";

@@ -280,6 +280,13 @@ let
 
   isPrintableAscii = value: builtins.match "[ -~]*" value != null;
 
+  safeAttrs =
+    fallback: value:
+    let
+      attempted = attemptedValue value;
+    in
+    if attempted.success && builtins.isAttrs attempted.value then attempted.value else fallback;
+
   safeString =
     fallback: value:
     let
@@ -473,6 +480,7 @@ in
     min
     padLeft
     repeat
+    safeAttrs
     safeBool
     safeId
     safeInt

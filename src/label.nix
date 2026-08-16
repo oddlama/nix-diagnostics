@@ -14,31 +14,36 @@ let
     else
       internal.safeId "<missing-source>" value;
 
-  make = primary: specification: {
-    source = sourceReference (specification.source or "<missing-source>");
-    span = span.normalize (
-      specification.span or (span.point {
-        line = 1;
-        column = 1;
-      })
-    );
-    inherit primary;
-    snippets =
-      let
-        value = internal.safeString "inherit" (specification.snippets or "inherit");
-      in
-      if
-        builtins.elem value [
-          "inherit"
-          "allow"
-          "location-only"
-        ]
-      then
-        value
-      else
-        "inherit";
-    message = internal.safeString null (specification.message or null);
-  };
+  make =
+    primary: specification:
+    let
+      attrs = internal.safeAttrs { } specification;
+    in
+    {
+      source = sourceReference (attrs.source or "<missing-source>");
+      span = span.normalize (
+        attrs.span or (span.point {
+          line = 1;
+          column = 1;
+        })
+      );
+      inherit primary;
+      snippets =
+        let
+          value = internal.safeString "inherit" (attrs.snippets or "inherit");
+        in
+        if
+          builtins.elem value [
+            "inherit"
+            "allow"
+            "location-only"
+          ]
+        then
+          value
+        else
+          "inherit";
+      message = internal.safeString null (attrs.message or null);
+    };
 
   primary = make true;
   secondary = make false;
@@ -46,16 +51,17 @@ let
   atAttr =
     specification:
     let
-      location = span.locationFromAttr specification.attr specification.attrs;
-      constructor = if internal.safeBool true (specification.primary or true) then primary else secondary;
+      attrs = internal.safeAttrs { } specification;
+      location = span.locationFromAttr (attrs.attr or "<missing-attr>") (attrs.attrs or { });
+      constructor = if internal.safeBool true (attrs.primary or true) then primary else secondary;
     in
     if location == null then
       null
     else
       constructor {
         inherit (location) source span;
-        message = specification.message or null;
-        snippets = specification.snippets or "inherit";
+        message = attrs.message or null;
+        snippets = attrs.snippets or "inherit";
       };
 
   normalize =

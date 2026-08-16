@@ -316,7 +316,9 @@ The current public surface is grouped into a few small namespaces:
 - `guard`, with optional `renderOptions`
 
 Normalized reports use the format name `nix-diagnostics`, currently at protocol
-version `1`. Reports and extension data are JSON-safe by construction. More formal
+version `1`. Public constructors contain malformed outer values and return
+normalized fallback records; reports and extension data are JSON-safe by
+construction. More formal
 API documentation is intentionally postponed until the project has settled on a
 shared documentation approach with Quiver.
 
