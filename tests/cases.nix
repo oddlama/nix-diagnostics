@@ -472,6 +472,57 @@ let
     )
   ];
   hugeTextRendered = d.render.custom { maxTextBytes = 64; } hugeTextReport;
+  unicodeBoundaryMessage = builtins.concatStringsSep "" (builtins.genList (_: "a") 28) + "ézzzz";
+  unicodeBoundaryRendered = d.render.custom { maxTextBytes = 32; } (
+    d.report.fromList [
+      (d.error {
+        code = "test.unicode-boundary";
+        message = unicodeBoundaryMessage;
+      })
+    ]
+  );
+  escapeCharacter = builtins.fromJSON ''"\u001b"'';
+  hostileTextRendered = d.render.default (
+    d.report.fromList [
+      (d.error {
+        code = "test.hostile-text";
+        message = "first line\nsecond line${escapeCharacter}[31m";
+        labels = [
+          (d.label.primary {
+            source = d.source.inline {
+              name = "hostile${escapeCharacter}source.nix";
+              content = "value = ${escapeCharacter}[31mred;\n";
+            };
+            span = d.span.point {
+              line = 1;
+              column = 1;
+            };
+            message = "label\ncontinuation";
+          })
+        ];
+      })
+    ]
+  );
+  oversizedUnicodeLineRendered = d.render.custom { maxLineBytes = 32; } (
+    d.report.fromList [
+      (d.error {
+        code = "test.oversized-unicode-line";
+        message = "oversized Unicode source";
+        labels = [
+          (d.label.primary {
+            source = d.source.inline {
+              name = "unicode-long.nix";
+              content = builtins.concatStringsSep "" (builtins.genList (_: "é") 100) + "\n";
+            };
+            span = d.span.point {
+              line = 1;
+              column = 1;
+            };
+          })
+        ];
+      })
+    ]
+  );
 
   renderBudgetReport = d.report.make {
     diagnostics = [
@@ -1084,6 +1135,26 @@ in
       builtins.stringLength hugeTextRendered < 1000
       && contains "..." hugeTextRendered
       && !contains hugeText hugeTextRendered;
+  }
+  {
+    name = "UTF-8 text is never truncated through a byte sequence";
+    ok =
+      builtins.isString (builtins.toJSON unicodeBoundaryRendered)
+      && contains "<oversized text>" unicodeBoundaryRendered;
+  }
+  {
+    name = "rendered fields and source lines neutralize terminal controls";
+    ok =
+      !contains escapeCharacter hostileTextRendered
+      && contains "first line\\nsecond line?[31m" hostileTextRendered
+      && contains "label\\ncontinuation" hostileTextRendered
+      && contains "value = ?[31mred;" hostileTextRendered;
+  }
+  {
+    name = "oversized non-ASCII source lines are omitted safely";
+    ok =
+      builtins.isString (builtins.toJSON oversizedUnicodeLineRendered)
+      && contains "<oversized non-ASCII source line omitted>" oversizedUnicodeLineRendered;
   }
   {
     name = "one global budget bounds nested diagnostic rendering";

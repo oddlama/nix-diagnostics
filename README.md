@@ -269,8 +269,12 @@ d.render.custom {
 
 Rendering options are normalized and clamped to hard safety ceilings. Collection
 and source-window truncation is explicit, and the labeled line remains visible
-even under tight limits. Rendering is deterministic and deliberately avoids
-terminal detection, ANSI color, and guesses about display width. The default
+even under tight limits. Single-line fields and excerpts neutralize terminal and
+directional control characters. Byte limits never split UTF-8: oversized ASCII is
+clipped, while a non-ASCII field or source line which cannot be clipped safely is
+replaced with an explicit bounded omission. Rendering is deterministic and
+deliberately avoids terminal detection, ANSI color, and guesses about display
+width. The default
 profile renders embedded content only, so foreign reports cannot grant themselves
 filesystem read authority. Trusted callers may opt into `declared-files` through
 `render.custom`, `render.forThrowWith`, `render.forWarningWith`, or

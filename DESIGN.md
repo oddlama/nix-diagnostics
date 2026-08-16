@@ -553,10 +553,13 @@ Options are type-checked and clamped to hard safety ceilings. A global diagnosti
 budget is consumed sequentially across roots and nested relations, preventing a
 highly shared or branching graph from expanding exponentially. Messages, codes,
 notes, help, context, suggestion summaries, URLs, and label text have individual
-byte limits in addition to collection limits. The source window is
-shifted when necessary so a line cap never removes the labeled line, long lines
-are clipped around the labeled column, and truncated collections/source windows
-state how many entries were omitted.
+byte limits in addition to collection limits. Single-line rendered fields and source
+rows neutralize terminal and directional control characters. Byte ceilings never
+split a UTF-8 sequence: ASCII text is clipped normally, while oversized non-ASCII
+text which cannot be clipped safely in pure Nix becomes an explicit bounded
+omission. The source window is shifted when necessary so a line cap never removes
+the labeled line, long ASCII lines are clipped around the labeled column, and
+truncated collections/source windows state how many entries were omitted.
 
 ### 7.3 Source rendering algorithm
 
@@ -603,9 +606,10 @@ error, but it cannot perfectly implement every terminal concern:
 - no source syntax highlighting initially
 - complete expression spans are unavailable from `unsafeGetAttrPos`
 
-The renderer therefore avoids unsafe byte truncation, expands tabs according to a
-fixed documented policy where possible, and always offers narrated/location-only
-output when precise carets are unavailable. Imperfect caret placement on exotic
+The renderer therefore avoids unsafe byte truncation, neutralizes control
+characters, expands tabs according to a fixed documented policy where possible,
+and always offers narrated/location-only output when precise carets are
+unavailable. Imperfect caret placement on exotic
 Unicode is preferable to discarding the source location entirely.
 
 ### 7.5 Tests for the Nix renderer

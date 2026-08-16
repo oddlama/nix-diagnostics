@@ -209,21 +209,56 @@ let
         focus = builtins.stringLength prefix + relativeFocus;
       };
 
+  prepareLine =
+    options: focus: value:
+    let
+      sanitized = internal.sanitizeSourceLine value;
+      ascii = internal.isPrintableAscii (builtins.replaceStrings [ "\t" ] [ " " ] sanitized);
+      size = builtins.stringLength sanitized;
+      raw =
+        if size <= options.maxLineBytes then
+          {
+            text = sanitized;
+            focus = internal.min size (internal.max 0 focus);
+          }
+        else if ascii then
+          clipLine options.maxLineBytes focus sanitized
+        else
+          {
+            text = "<oversized non-ASCII source line omitted>";
+            focus = 0;
+          };
+      visualFocus =
+        if ascii then
+          builtins.stringLength (expandTabs options.tabWidth (builtins.substring 0 raw.focus raw.text))
+        else
+          raw.focus;
+      expanded = expandTabs options.tabWidth raw.text;
+    in
+    if builtins.stringLength expanded <= options.maxLineBytes then
+      {
+        text = expanded;
+        focus = internal.min (builtins.stringLength expanded) visualFocus;
+      }
+    else if ascii then
+      clipLine options.maxLineBytes visualFocus expanded
+    else
+      {
+        text = "<oversized non-ASCII source line omitted>";
+        focus = 0;
+      };
+
   truncateText =
     options: value:
     let
       safe = internal.safeString null value;
-      size = if safe == null then 0 else builtins.stringLength safe;
     in
-    if safe == null || size <= options.maxTextBytes then
-      safe
-    else
-      builtins.substring 0 (options.maxTextBytes - 3) safe + "...";
+    if safe == null then null else internal.truncateDisplay options.maxTextBytes "" safe;
 
   locationText =
-    source: location: span:
+    options: source: location: span:
     let
-      name = internal.safeString "<source>" (source.name or "<source>");
+      name = internal.truncateDisplay options.maxTextBytes "<source>" (source.name or "<source>");
       byteSpan =
         builtins.isAttrs span && internal.safeString null (span.encoding or null) == "utf8-bytes";
       offset = internal.max 0 (internal.safeInt 0 (span.offset or 0));
@@ -271,7 +306,7 @@ let
       rawLocation = resolveSpan null (label.span or { });
       effectiveLocation = if location != null then location else rawLocation;
       chars = characters options.charset;
-      header = "  ${chars.arrow} ${locationText source effectiveLocation (label.span or { })}";
+      header = "  ${chars.arrow} ${locationText options source effectiveLocation (label.span or { })}";
       message = truncateText options (label.message or null);
       lines = if loaded.available then internal.splitLines loaded.content else [ ];
       start = if effectiveLocation == null then null else effectiveLocation.start;
@@ -302,10 +337,6 @@ let
         selectedLines = internal.sublist (contextStart - 1) selectedCount lines;
         renderedEnd = contextStart + builtins.length selectedLines - 1;
         lineWidth = internal.decimalWidth renderedEnd;
-        targetLine = builtins.elemAt lines (start.line - 1);
-        prefixBytes = internal.min (internal.max 0 (start.column - 1)) (builtins.stringLength targetLine);
-        prefix = builtins.substring 0 prefixBytes targetLine;
-        visualPrefix = expandTabs options.tabWidth prefix;
         inherit (effectiveLocation) end;
         requestedLength =
           if end != null && end.line == start.line then internal.max 1 (end.column - start.column) else 1;
@@ -322,15 +353,12 @@ let
               indexed:
               let
                 number = contextStart + indexed.index;
-                text = expandTabs options.tabWidth indexed.value;
-                clipped = clipLine options.maxLineBytes (
-                  if number == start.line then builtins.stringLength visualPrefix else 0
-                ) text;
-                sourceRow = "${internal.padLeft lineWidth (toString number)} ${chars.bar} ${clipped.text}";
+                prepared = prepareLine options (if number == start.line then start.column - 1 else 0) indexed.value;
+                sourceRow = "${internal.padLeft lineWidth (toString number)} ${chars.bar} ${prepared.text}";
                 markerRow =
                   if number == start.line then
                     [
-                      "${internal.repeat lineWidth " "} ${chars.marker} ${internal.repeat clipped.focus " "}${internal.repeat underlineLength chars.underline}${
+                      "${internal.repeat lineWidth " "} ${chars.marker} ${internal.repeat prepared.focus " "}${internal.repeat underlineLength chars.underline}${
                         if message == null then "" else " ${message}"
                       }${if continuation then " (continues to line ${toString effectiveLocation.end.line})" else ""}"
                     ]
@@ -396,11 +424,11 @@ let
       hasLine =
         start != null && loaded.available && start.line >= 1 && start.line <= builtins.length lines;
     in
-    "At ${locationText source effective (label.span or { })}"
+    "At ${locationText options source effective (label.span or { })}"
     + (
       if hasLine then
         "\nSource line ${toString start.line}: ${
-          (clipLine options.maxLineBytes 0 (builtins.elemAt lines (start.line - 1))).text
+          (prepareLine options 0 (builtins.elemAt lines (start.line - 1))).text
         }"
       else
         ""
@@ -432,7 +460,7 @@ let
       source = report.sources.${sourceId} or { name = sourceId; };
       location = resolveSpan null (label.span or { });
     in
-    "at ${locationText source location (label.span or { })}"
+    "at ${locationText options source location (label.span or { })}"
     + (
       let
         message = truncateText options (label.message or null);

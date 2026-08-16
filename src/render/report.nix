@@ -103,14 +103,7 @@ let
 
   truncateText =
     options: fallback: value:
-    let
-      safe = internal.safeString fallback value;
-      size = builtins.stringLength safe;
-    in
-    if size <= options.maxTextBytes then
-      safe
-    else
-      builtins.substring 0 (options.maxTextBytes - 3) safe + "...";
+    internal.truncateDisplay options.maxTextBytes fallback value;
 
   headline =
     options: topLevel: diagnostic:
@@ -165,11 +158,15 @@ let
     else if depth > options.maxRelatedDepth then
       leaf "... diagnostic relation depth limit reached"
     else if builtins.hasAttr id visited then
-      leaf "... diagnostic cycle to ${id}"
+      leaf "... diagnostic cycle to ${truncateText options "<invalid-id>" id}"
     else if !builtins.hasAttr id report.diagnostics then
-      leaf "[diagnostics::missing] referenced diagnostic ${id} is missing"
+      leaf "[diagnostics::missing] referenced diagnostic ${
+        truncateText options "<invalid-id>" id
+      } is missing"
     else if !builtins.isAttrs report.diagnostics.${id} then
-      leaf "[diagnostics::invalid-diagnostic] diagnostic ${id} is malformed"
+      leaf "[diagnostics::invalid-diagnostic] diagnostic ${
+        truncateText options "<invalid-id>" id
+      } is malformed"
     else
       let
         diagnostic = report.diagnostics.${id};
@@ -398,15 +395,23 @@ let
             diagnostic = normalized.diagnostics.${id};
           in
           if builtins.isAttrs diagnostic then
-            "[${internal.safeString "diagnostics::uncoded" (diagnostic.code or "diagnostics::uncoded")}] ${
-              internal.safeString "invalid diagnostic message" (
+            "[${
+              internal.truncateDisplay profiles.default.maxTextBytes "diagnostics::uncoded" (
+                diagnostic.code or "diagnostics::uncoded"
+              )
+            }] ${
+              internal.truncateDisplay profiles.default.maxTextBytes "invalid diagnostic message" (
                 diagnostic.message or "invalid diagnostic message"
               )
             }"
           else
-            "[diagnostics::invalid-diagnostic] diagnostic ${id} is malformed"
+            "[diagnostics::invalid-diagnostic] diagnostic ${
+              internal.truncateDisplay profiles.default.maxTextBytes "<invalid-id>" id
+            } is malformed"
         else
-          "[diagnostics::missing] referenced diagnostic ${id} is missing"
+          "[diagnostics::missing] referenced diagnostic ${
+            internal.truncateDisplay profiles.default.maxTextBytes "<invalid-id>" id
+          } is missing"
       ) selected
     );
 
