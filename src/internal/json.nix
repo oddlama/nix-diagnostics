@@ -2,10 +2,10 @@
 let
   inherit (builtins) foldl' stringLength;
   jsonLimits = {
-    maxDepth = 32;
-    maxNodes = 4096;
-    maxCollection = 256;
-    maxStringBytes = 65536;
+    maxDepth = 64;
+    maxNodes = 16384;
+    maxCollection = 2048;
+    maxStringBytes = 262144;
   };
 
   invalidJsonResult = remaining: {

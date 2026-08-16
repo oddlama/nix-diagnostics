@@ -2,32 +2,47 @@ let
   base = {
     mode = "graphical";
     charset = "unicode";
+    color = "never";
+    width = 120;
     snippets = true;
     sourceLoading = "embedded-only";
     contextLines = 1;
     tabWidth = 4;
-    maxDiagnostics = 20;
-    maxRenderedDiagnostics = 200;
-    maxOutputBytes = 262144;
-    maxRelatedDepth = 8;
-    maxLabelsPerDiagnostic = 16;
-    maxRelationsPerDiagnostic = 32;
-    maxNotesPerDiagnostic = 16;
-    maxHelpPerDiagnostic = 16;
-    maxSuggestionsPerDiagnostic = 8;
-    maxContextsPerDiagnostic = 16;
-    maxSourceLines = 12;
-    maxLineBytes = 240;
-    maxTextBytes = 2048;
-    maxUnderline = 80;
+    maxDiagnostics = 100;
+    maxRenderedDiagnostics = 500;
+    maxOutputBytes = 1048576;
+    maxRelatedDepth = 16;
+    maxLabelsPerDiagnostic = 64;
+    maxRelationsPerDiagnostic = 128;
+    maxNotesPerDiagnostic = 32;
+    maxHelpPerDiagnostic = 32;
+    maxSuggestionsPerDiagnostic = 32;
+    maxContextsPerDiagnostic = 64;
+    maxSourceLines = 24;
+    maxLineBytes = 4096;
+    maxTextBytes = 8192;
+    maxUnderline = 120;
     throwStyle = false;
   };
 in
 {
   default = base;
 
+  ansi = base // {
+    color = "ansi";
+  };
+
   ascii = base // {
     charset = "ascii";
+  };
+
+  files = base // {
+    sourceLoading = "declared-files";
+  };
+
+  ansiFiles = base // {
+    color = "ansi";
+    sourceLoading = "declared-files";
   };
 
   narrated = base // {

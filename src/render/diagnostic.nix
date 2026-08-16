@@ -4,6 +4,8 @@
   sourceRenderer,
 }:
 let
+  ansi = import ./ansi.nix;
+
   bound =
     limit: values:
     let
@@ -16,8 +18,11 @@ let
     };
 
   omission =
-    noun: count:
-    if count == 0 then [ ] else [ "  = note: ${toString count} additional ${noun} omitted" ];
+    options: noun: count:
+    if count == 0 then
+      [ ]
+    else
+      [ ((ansi.style options).note "  = note: ${toString count} additional ${noun} omitted") ];
 
   truncateText =
     options: fallback: value:
@@ -31,25 +36,46 @@ let
       message = truncateText options "invalid diagnostic message" (
         diagnostic.message or "invalid diagnostic message"
       );
-      codeSuffix = if code == "" then "" else "[${code}]";
+      paint = ansi.style options;
+      styledSeverity =
+        if severity == "warning" then
+          paint.warning severity
+        else if severity == "advice" then
+          paint.advice severity
+        else
+          paint.error severity;
+      codeSuffix = if code == "" then "" else paint.code "[${code}]";
     in
     if options.throwStyle && topLevel then
-      "${if code == "" then "" else "[${code}] "}${message}"
+      "${if code == "" then "" else "${paint.code "[${code}]"} "}${paint.bold message}"
     else
-      "${severity}${codeSuffix}: ${message}";
+      "${styledSeverity}${codeSuffix}: ${paint.bold message}";
 
   renderSuggestion =
     options: suggestion:
-    if builtins.isAttrs suggestion then
-      "  = suggestion: ${
-          truncateText options "suggested change" (suggestion.message or "suggested change")
-        }"
-    else
-      "  = suggestion: suggested change";
+    let
+      text =
+        if builtins.isAttrs suggestion then
+          "  = suggestion: ${
+              truncateText options "suggested change" (suggestion.message or "suggested change")
+            }"
+        else
+          "  = suggestion: suggested change";
+    in
+    (ansi.style options).suggestion text;
 
   renderText =
     options: kind: value:
-    "  = ${kind}: ${truncateText options "invalid ${kind}" value}";
+    let
+      text = "  = ${kind}: ${truncateText options "invalid ${kind}" value}";
+      paint = ansi.style options;
+    in
+    if kind == "help" then
+      paint.help text
+    else if kind == "context" then
+      paint.context text
+    else
+      paint.note text;
 
   renderDiagnosticResult =
     {
@@ -128,7 +154,9 @@ let
           if safeUrl == null then
             [ ]
           else
-            [ "  = more information: ${truncateText options "invalid URL" safeUrl}" ];
+            [
+              ((ansi.style options).url "  = more information: ${truncateText options "invalid URL" safeUrl}")
+            ];
         boundedSuggestions = bound options.maxSuggestionsPerDiagnostic (diagnostic.suggestions or [ ]);
         suggestions = builtins.map (renderSuggestion options) boundedSuggestions.selected;
         boundedContexts = bound options.maxContextsPerDiagnostic (diagnostic.context or [ ]);
@@ -139,10 +167,7 @@ let
             nested = if builtins.isAttrs value then internal.safeString null (value.message or null) else null;
             message = if direct != null then direct else nested;
           in
-          if message == null then
-            [ ]
-          else
-            [ "  = context: ${truncateText options "invalid context" message}" ]
+          if message == null then [ ] else [ (renderText options "context" message) ]
         ) boundedContexts.selected;
         boundedCauses = bound options.maxRelationsPerDiagnostic (diagnostic.causes or [ ]);
         remainingRelations = options.maxRelationsPerDiagnostic - builtins.length boundedCauses.selected;
@@ -150,26 +175,28 @@ let
         relationItems =
           builtins.map (id: {
             heading = "caused by:";
+            kind = "cause";
             inherit id;
           }) boundedCauses.selected
           ++ builtins.map (id: {
             heading = "related:";
+            kind = "related";
             inherit id;
           }) boundedRelated.selected;
         baseLines = [
           (headline options topLevel diagnostic)
         ]
         ++ labels
-        ++ omission "labels" boundedLabels.omitted
+        ++ omission options "labels" boundedLabels.omitted
         ++ contexts
-        ++ omission "context entries" boundedContexts.omitted
+        ++ omission options "context entries" boundedContexts.omitted
         ++ notes
-        ++ omission "notes" boundedNotes.omitted
+        ++ omission options "notes" boundedNotes.omitted
         ++ help
-        ++ omission "help entries" boundedHelp.omitted
+        ++ omission options "help entries" boundedHelp.omitted
         ++ url
         ++ suggestions
-        ++ omission "suggestions" boundedSuggestions.omitted;
+        ++ omission options "suggestions" boundedSuggestions.omitted;
         baseText = builtins.concatStringsSep "\n" baseLines;
         baseBytes = builtins.stringLength baseText;
         baseFits = baseBytes <= remainingBytes;
@@ -188,7 +215,9 @@ let
                     depth = depth + 1;
                     visited = nextVisited;
                   };
-                  relationText = "${relation.heading}\n${internal.indent "  " nested.text}";
+                  relationText = "${
+                    (ansi.style options).${relation.kind} relation.heading
+                  }\n${internal.indent "  " nested.text}";
                   overhead = builtins.stringLength relationText - builtins.stringLength nested.text + 1;
                   fits = overhead <= nested.remainingBytes;
                 in
@@ -207,7 +236,7 @@ let
             }
             (if baseFits then relationItems else [ ]);
         omittedRelations = boundedCauses.omitted + boundedRelated.omitted + relationState.omitted;
-        omittedLines = omission "relations" omittedRelations;
+        omittedLines = omission options "relations" omittedRelations;
         omittedText = builtins.concatStringsSep "\n" omittedLines;
         omissionBytes = if omittedLines == [ ] then 0 else builtins.stringLength omittedText + 1;
         includeOmission = omissionBytes <= relationState.remainingBytes;

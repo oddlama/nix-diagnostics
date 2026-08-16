@@ -1,5 +1,6 @@
 { internal }:
 let
+  ansi = import ./ansi.nix;
   data = import ./source-data.nix { inherit internal; };
   text = import ./source-text.nix { inherit internal; };
   inherit (data)
@@ -52,8 +53,13 @@ let
       rawLocation = resolveSpan null (label.span or { });
       effectiveLocation = if location != null then location else rawLocation;
       chars = characters options.charset;
-      header = "  ${chars.arrow} ${locationText options source effectiveLocation (label.span or { })}";
-      message = truncateText options (label.message or null);
+      paint = ansi.style options;
+      labelPaint = if label.primary or false then paint.primary else paint.secondary;
+      header = "  ${paint.gutter chars.arrow} ${
+          paint.location (locationText options source effectiveLocation (label.span or { }))
+        }";
+      rawMessage = truncateText options (label.message or null);
+      message = if rawMessage == null then null else labelPaint rawMessage;
       inherit (loaded) lines;
       start = if effectiveLocation == null then null else effectiveLocation.start;
       validLine =
@@ -76,7 +82,7 @@ let
       in
       header
       + (if message == null then "" else "\n     = ${message}")
-      + (if sourceNote == null then "" else "\n     = ${sourceNote}")
+      + (if sourceNote == null then "" else "\n${paint.note "     = ${sourceNote}"}")
     else
       let
         requestedStart = internal.max 1 (start.line - options.contextLines);
@@ -88,30 +94,43 @@ let
         selectedLines = internal.sublist (contextStart - 1) selectedCount lines;
         renderedEnd = contextStart + builtins.length selectedLines - 1;
         lineWidth = internal.decimalWidth renderedEnd;
+        contentWidth = internal.max 16 (options.width - lineWidth - 3);
+        lineOptions = options // {
+          maxLineBytes = internal.min options.maxLineBytes contentWidth;
+        };
         inherit (effectiveLocation) end;
         requestedLength =
           if end != null && end.line == start.line then internal.max 1 (end.column - start.column) else 1;
-        underlineLength = internal.min options.maxUnderline requestedLength;
+        underlineLength = internal.min lineOptions.maxLineBytes (
+          internal.min options.maxUnderline requestedLength
+        );
         continuation = effectiveLocation.end != null && effectiveLocation.end.line != start.line;
         omittedBefore = contextStart - requestedStart;
         omittedAfter = requestedEnd - renderedEnd;
         omittedRow =
           count:
-          "${internal.repeat lineWidth " "} ${chars.marker} ... ${toString count} source lines omitted ...";
+          paint.note "${internal.repeat lineWidth " "} ${chars.marker} ... ${toString count} source lines omitted ...";
         sourceRows =
           internal.concatMap
             (
               indexed:
               let
                 number = contextStart + indexed.index;
-                prepared = prepareLine options (if number == start.line then start.column - 1 else 0) indexed.value;
-                sourceRow = "${internal.padLeft lineWidth (toString number)} ${chars.bar} ${prepared.text}";
+                prepared = prepareLine lineOptions (
+                  if number == start.line then start.column - 1 else 0
+                ) indexed.value;
+                sourceRow = "${paint.gutter (internal.padLeft lineWidth (toString number))} ${paint.gutter chars.bar} ${prepared.text}";
                 markerRow =
                   if number == start.line then
                     [
-                      "${internal.repeat lineWidth " "} ${chars.marker} ${internal.repeat prepared.focus " "}${internal.repeat underlineLength chars.underline}${
+                      "${internal.repeat lineWidth " "} ${paint.gutter chars.marker} ${internal.repeat prepared.focus " "}${labelPaint (internal.repeat underlineLength chars.underline)}${
                         if message == null then "" else " ${message}"
-                      }${if continuation then " (continues to line ${toString effectiveLocation.end.line})" else ""}"
+                      }${
+                        if continuation then
+                          labelPaint " (continues to line ${toString effectiveLocation.end.line})"
+                        else
+                          ""
+                      }"
                     ]
                   else
                     [ ];
@@ -128,12 +147,12 @@ let
       builtins.concatStringsSep "\n" (
         [
           header
-          "${internal.repeat lineWidth " "} ${chars.bar}"
+          "${internal.repeat lineWidth " "} ${paint.gutter chars.bar}"
         ]
         ++ (if omittedBefore > 0 then [ (omittedRow omittedBefore) ] else [ ])
         ++ sourceRows
         ++ (if omittedAfter > 0 then [ (omittedRow omittedAfter) ] else [ ])
-        ++ [ "${internal.repeat lineWidth " "} ${chars.bottom}" ]
+        ++ [ "${internal.repeat lineWidth " "} ${paint.gutter chars.bottom}" ]
       );
 
   renderNarrated =
@@ -172,6 +191,8 @@ let
       location = resolveSpanLoaded loaded (label.span or { });
       rawLocation = resolveSpan null (label.span or { });
       effective = if location != null then location else rawLocation;
+      paint = ansi.style options;
+      labelPaint = if label.primary or false then paint.primary else paint.secondary;
       start = if effective == null then null else effective.start;
       inherit (loaded) lines;
       hasLine =
@@ -182,7 +203,7 @@ let
         && start.line >= 1
         && start.line <= builtins.length lines;
     in
-    "At ${locationText options source effective (label.span or { })}"
+    "At ${paint.location (locationText options source effective (label.span or { }))}"
     + (
       if hasLine then
         "\nSource line ${toString start.line}: ${
@@ -195,15 +216,15 @@ let
       if !snippetAllowed || hasLine then
         ""
       else if !loaded.available then
-        "\nSource: ${unavailableNote loaded}"
+        "\n${paint.note "Source: ${unavailableNote loaded}"}"
       else
-        "\nSource: source span is out of bounds; location only"
+        "\n${paint.note "Source: source span is out of bounds; location only"}"
     )
     + (
       let
         message = truncateText options (label.message or null);
       in
-      if message == null then "" else "\nLabel: ${message}"
+      if message == null then "" else "\n${labelPaint "Label: ${message}"}"
     );
 
   renderCompact =
@@ -217,13 +238,15 @@ let
       sourceId = label.source or "<missing-source>";
       source = report.sources.${sourceId} or { name = sourceId; };
       location = resolveSpan null (label.span or { });
+      paint = ansi.style options;
+      labelPaint = if label.primary or false then paint.primary else paint.secondary;
     in
-    "at ${locationText options source location (label.span or { })}"
+    "at ${paint.location (locationText options source location (label.span or { }))}"
     + (
       let
         message = truncateText options (label.message or null);
       in
-      if message == null then "" else ": ${message}"
+      if message == null then "" else ": ${labelPaint message}"
     );
 
   render =

@@ -5,6 +5,7 @@
   sourceRenderer,
 }:
 let
+  ansiLib = import ./ansi.nix;
   optionsLib = import ./options.nix { inherit internal; };
   diagnosticRenderer = import ./diagnostic.nix {
     inherit internal profiles sourceRenderer;
@@ -55,14 +56,17 @@ let
           }
           selected;
       omitted = builtins.length requested - builtins.length selected + rootState.omitted;
+      omission = (ansiLib.style options).note "... ${toString omitted} additional diagnostics omitted";
     in
     builtins.concatStringsSep "\n\n" (
-      rootState.rendered
-      ++ (if omitted > 0 then [ "... ${toString omitted} additional diagnostics omitted" ] else [ ])
+      rootState.rendered ++ (if omitted > 0 then [ omission ] else [ ])
     );
 
   default = renderWith profiles.default { };
+  ansi = renderWith profiles.ansi { };
   ascii = renderWith profiles.ascii { };
+  files = renderWith profiles.files { };
+  ansiFiles = renderWith profiles.ansiFiles { };
   narrated = renderWith profiles.narrated { };
   compact = renderWith profiles.compact { };
 
@@ -166,10 +170,13 @@ let
 in
 {
   inherit
+    ansi
+    ansiFiles
     ascii
     compact
     custom
     default
+    files
     emergency
     forThrow
     forThrowWith

@@ -10,10 +10,10 @@ let
   admission = import ./report/admission.nix { inherit internal; };
 
   graphLimits = {
-    maxDiagnostics = 2048;
-    maxEdges = 8192;
-    maxDepth = 256;
-    maxIssues = 128;
+    maxDiagnostics = 4096;
+    maxEdges = 32768;
+    maxDepth = 512;
+    maxIssues = 512;
   };
 
   identity = import ./report/identity.nix { inherit internal source; };
@@ -336,4 +336,5 @@ in
     ;
 
   admissionLimits = admission.limits;
+  extensionLimits = internal.jsonLimits;
 }

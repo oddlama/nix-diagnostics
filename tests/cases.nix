@@ -2,6 +2,9 @@
 let
   d = diagnostics;
 
+  showcaseReport = import ../examples/showcase.nix { inherit diagnostics; };
+  showcaseRendered = d.render.ansi showcaseReport;
+
   contains = needle: value: builtins.replaceStrings [ needle ] [ "" ] value != value;
 
   source = d.source.inline {
@@ -170,6 +173,7 @@ let
   declaredFileRendered = d.render.custom {
     sourceLoading = "declared-files";
   } (d.report.fromWire policyFileReport);
+  trustedFileProfileRendered = d.render.files (d.report.fromWire policyFileReport);
   guardedFileReport = builtins.tryEval (
     d.guard {
       report = policyFileReport;
@@ -507,6 +511,9 @@ let
     )
   ];
   longLineRendered = d.render.custom { maxLineBytes = 40; } longLineReport;
+  narrowWidthRendered = d.render.custom { width = 40; } longLineReport;
+  ansiRendered = d.render.ansi ambiguousReport;
+  invalidColorRendered = d.render.custom { color = "sparkles"; } ambiguousReport;
 
   boundedCollectionsReport = d.report.fromList [
     (d.error {
@@ -679,7 +686,7 @@ let
         builtins.genList (index: {
           name = "entry-${toString index}";
           value = index;
-        }) 257
+        }) (d.report.extensionLimits.maxCollection + 1)
       );
     })
   ];
@@ -1153,6 +1160,15 @@ in
       };
   }
   {
+    name = "showcase exercises diverse colored diagnostics";
+    ok =
+      builtins.length showcaseReport.roots == 4
+      && builtins.length (builtins.attrNames showcaseReport.sources) == 3
+      && contains "showcase::provider::ambiguous" showcaseRendered
+      && contains "caused by:" showcaseRendered
+      && contains escapeCharacter showcaseRendered;
+  }
+  {
     name = "normalized report is JSON serializable";
     ok = builtins.isString (builtins.toJSON ambiguousReport);
   }
@@ -1201,7 +1217,10 @@ in
   }
   {
     name = "declared file loading requires explicit renderer authority";
-    ok = contains "broken = 123;" declaredFileRendered && !guardedFileReport.success;
+    ok =
+      contains "broken = 123;" declaredFileRendered
+      && contains "broken = 123;" trustedFileProfileRendered
+      && !guardedFileReport.success;
   }
   {
     name = "source hash mismatches suppress stale excerpts";
@@ -1374,6 +1393,22 @@ in
         tabWidth = 0;
       } ambiguousReport
     );
+  }
+  {
+    name = "ANSI renderer colors semantic diagnostic elements";
+    ok =
+      contains "${escapeCharacter}[1;31merror" ansiRendered
+      && contains "${escapeCharacter}[34m" ansiRendered
+      && contains "${escapeCharacter}[32m  = help:" ansiRendered
+      && !contains escapeCharacter (d.render.default ambiguousReport)
+      && !contains escapeCharacter invalidColorRendered;
+  }
+  {
+    name = "terminal width bounds graphical source rows";
+    ok =
+      contains "..." narrowWidthRendered
+      &&
+        builtins.stringLength narrowWidthRendered < builtins.stringLength (d.render.default longLineReport);
   }
   {
     name = "ASCII renderer avoids Unicode drawing characters";

@@ -510,9 +510,10 @@ message such as:
 appears in that shape beneath Nix's normal throw frame, whose own `error:` prefix
 supplies the top-level severity. The throw-oriented profile therefore begins with
 `[code] message` rather than redundantly printing `error: error[...]`.
-`builtins.addErrorContext` can add useful Quiver operation frames above it. Nix strips/control-processes ANSI
-escapes in thrown errors, so the direct renderer deliberately uses typography and
-Unicode/ASCII drawing rather than color.
+`builtins.addErrorContext` can add useful Quiver operation frames above it. Nix
+may strip or process ANSI escapes in thrown errors, so checked-value guards remain
+colorless by default. Direct string consumers and the showcase may explicitly
+select ANSI styling.
 
 ### 7.2 Renderer modes and options
 
@@ -520,10 +521,12 @@ The pure-Nix renderer is a primary implementation, not a fallback. It should
 provide deterministic profiles:
 
 ```text
-default     source snippets, Unicode drawing, no color
+default     source snippets, Unicode drawing, no color or file reads
+ansi        source snippets with explicit ANSI color
 ascii       source snippets with ASCII-only drawing
 narrated    linear screen-reader/CI-oriented descriptions
 compact     codes and messages without source excerpts
+files       trusted declared-file loading, with optional ANSI variant
 ```
 
 Options are explicit because pure evaluation cannot inspect terminal capabilities:
@@ -531,20 +534,22 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
 ```nix
 {
   charset = "unicode";       # unicode | ascii
+  color = "never";           # never | ansi
+  width = 120;                # explicit; never terminal-detected
   contextLines = 1;
   snippets = true;
   sourceLoading = "embedded-only"; # embedded-only | declared-files
   tabWidth = 4;
-  maxDiagnostics = 20;
-  maxRenderedDiagnostics = 200; # global roots + nested relations
-  maxOutputBytes = 262144;       # complete rendered report
-  maxRelatedDepth = 8;
-  maxLabelsPerDiagnostic = 16;
-  maxRelationsPerDiagnostic = 32;
-  maxNotesPerDiagnostic = 16;
-  maxSourceLines = 12;
-  maxLineBytes = 240;
-  maxTextBytes = 2048;
+  maxDiagnostics = 100;
+  maxRenderedDiagnostics = 500; # global roots + nested relations
+  maxOutputBytes = 1048576;      # complete rendered report
+  maxRelatedDepth = 16;
+  maxLabelsPerDiagnostic = 64;
+  maxRelationsPerDiagnostic = 128;
+  maxNotesPerDiagnostic = 32;
+  maxSourceLines = 24;
+  maxLineBytes = 4096;
+  maxTextBytes = 8192;
 }
 ```
 
@@ -554,11 +559,14 @@ limits cover active diagnostics, edges, causal depth, and findings. Reaching a l
 `diagnostics::graph-limit` issue instead of allowing validation itself to exhaust
 the evaluator.
 
-Renderer limits prevent a large invalid graph or generated source from flooding an error.
-Options are type-checked and clamped to hard safety ceilings. A global diagnostic
-diagnostic-count and byte budgets are consumed sequentially across roots and
-nested relations, preventing a highly shared or branching graph from expanding
-exponentially or producing unbounded output. Messages, codes,
+The three limit families protect different boundaries. Generous admission limits
+stop mechanically generated or decoded pathological structures before deep
+normalization. Graph limits bound recursive traversal and issue explosion.
+Renderer limits protect terminals and logs from flooding and are therefore the
+only limits expected to produce ordinary omission messages. Options are
+normalized and clamped; global diagnostic-count and byte budgets are consumed
+sequentially across roots and nested relations, preventing a highly shared or
+branching graph from expanding exponentially or producing unbounded output. Messages, codes,
 notes, help, context, suggestion summaries, URLs, and label text have individual
 byte limits in addition to collection limits. Single-line rendered fields and source
 rows neutralize terminal and directional control characters. Byte ceilings never
@@ -605,8 +613,8 @@ boundary and parsed source lines are shared across all labels for that source.
 Pure Nix can still produce output far better than an incidental evaluator type
 error, but it cannot perfectly implement every terminal concern:
 
-- no terminal width/capability detection
-- no reliable direct ANSI color in Nix-thrown errors
+- no terminal width/capability detection; width and ANSI color are explicit policy
+- no guarantee that ANSI survives Nix-thrown errors, so guards default to no color
 - `builtins.stringLength` and substring offsets are byte-oriented
 - exact visual alignment before tabs, combining characters, emoji, and East Asian
   wide characters is difficult without Unicode width tables

@@ -1,17 +1,17 @@
 { internal }:
 let
   limits = {
-    maxSources = 2048;
-    maxDiagnostics = 2048;
-    maxRoots = 2048;
-    maxLabelsPerDiagnostic = 128;
-    maxRelationsPerDiagnostic = 512;
-    maxTextEntriesPerDiagnostic = 128;
-    maxSuggestionsPerDiagnostic = 64;
-    maxEditsPerSuggestion = 64;
-    maxProtocolTextBytes = 65536;
-    maxReplacementBytes = 262144;
-    maxEmbeddedSourceBytes = 1048576;
+    maxSources = 4096;
+    maxDiagnostics = 4096;
+    maxRoots = 4096;
+    maxLabelsPerDiagnostic = 1024;
+    maxRelationsPerDiagnostic = 4096;
+    maxTextEntriesPerDiagnostic = 1024;
+    maxSuggestionsPerDiagnostic = 256;
+    maxEditsPerSuggestion = 256;
+    maxProtocolTextBytes = 262144;
+    maxReplacementBytes = 1048576;
+    maxEmbeddedSourceBytes = 8388608;
   };
 
   field =
