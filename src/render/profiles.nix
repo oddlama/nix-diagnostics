@@ -8,6 +8,7 @@ let
     tabWidth = 4;
     maxDiagnostics = 20;
     maxRenderedDiagnostics = 200;
+    maxOutputBytes = 262144;
     maxRelatedDepth = 8;
     maxLabelsPerDiagnostic = 16;
     maxRelationsPerDiagnostic = 32;

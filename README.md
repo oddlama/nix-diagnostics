@@ -267,6 +267,7 @@ d.render.custom {
   contextLines = 2;
   maxDiagnostics = 50;
   maxRenderedDiagnostics = 200; # roots plus nested relations
+  maxOutputBytes = 262144;       # one budget across the complete rendering
   maxLabelsPerDiagnostic = 20;
   maxSourceLines = 20;
   maxLineBytes = 300;
@@ -275,7 +276,9 @@ d.render.custom {
 } report
 ```
 
-Rendering options are normalized and clamped to hard safety ceilings. Collection
+Rendering options are normalized and clamped to hard safety ceilings. One global
+byte budget is consumed across roots, nested relations, and their formatting, in
+addition to the global diagnostic-count budget. Collection
 and source-window truncation is explicit, and the labeled line remains visible
 even under tight limits. Start and exclusive-end coordinates are both checked
 against available source contents; a partially out-of-bounds span degrades to its

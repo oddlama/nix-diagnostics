@@ -537,6 +537,7 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
   tabWidth = 4;
   maxDiagnostics = 20;
   maxRenderedDiagnostics = 200; # global roots + nested relations
+  maxOutputBytes = 262144;       # complete rendered report
   maxRelatedDepth = 8;
   maxLabelsPerDiagnostic = 16;
   maxRelationsPerDiagnostic = 32;
@@ -555,8 +556,9 @@ the evaluator.
 
 Renderer limits prevent a large invalid graph or generated source from flooding an error.
 Options are type-checked and clamped to hard safety ceilings. A global diagnostic
-budget is consumed sequentially across roots and nested relations, preventing a
-highly shared or branching graph from expanding exponentially. Messages, codes,
+diagnostic-count and byte budgets are consumed sequentially across roots and
+nested relations, preventing a highly shared or branching graph from expanding
+exponentially or producing unbounded output. Messages, codes,
 notes, help, context, suggestion summaries, URLs, and label text have individual
 byte limits in addition to collection limits. Single-line rendered fields and source
 rows neutralize terminal and directional control characters. Byte ceilings never

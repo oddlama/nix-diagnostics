@@ -615,6 +615,20 @@ let
     maxRenderedDiagnostics = 3;
     maxRelationsPerDiagnostic = 10;
   } renderBudgetReport;
+  outputByteBudgetRendered =
+    d.render.custom
+      {
+        maxOutputBytes = 1024;
+      }
+      (
+        d.report.fromList [
+          (d.error {
+            code = "test.output-byte-budget";
+            message = "output byte budget";
+            help = builtins.genList (_: hugeText) 10;
+          })
+        ]
+      );
 
   malformedReport = {
     format = "nix-diagnostics";
@@ -1331,6 +1345,12 @@ in
       && contains "budget child 1" renderBudgetOutput
       && !contains "budget child 2" renderBudgetOutput
       && contains "3 additional relations omitted" renderBudgetOutput;
+  }
+  {
+    name = "one global byte budget bounds rendered output";
+    ok =
+      builtins.stringLength outputByteBudgetRendered < 1100
+      && contains "diagnostic omitted by output byte limit" outputByteBudgetRendered;
   }
   {
     name = "custom renderer options are normalized and clamped";

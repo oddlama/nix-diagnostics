@@ -50,6 +50,9 @@ let
       maxRenderedDiagnostics = boundedInt 1 500 base.maxRenderedDiagnostics (
         raw.maxRenderedDiagnostics or base.maxRenderedDiagnostics
       );
+      maxOutputBytes = boundedInt 1024 1048576 base.maxOutputBytes (
+        raw.maxOutputBytes or base.maxOutputBytes
+      );
       maxRelatedDepth = boundedInt 0 32 base.maxRelatedDepth (
         raw.maxRelatedDepth or base.maxRelatedDepth
       );
@@ -137,21 +140,36 @@ let
       options,
       id,
       remaining,
+      remainingBytes,
       loadedSources ? { },
       depth ? 0,
       visited ? { },
       topLevel ? false,
     }:
     let
-      leaf = text: {
-        inherit text;
-        remaining = internal.max 0 (remaining - 1);
-      };
+      leaf =
+        requestedText:
+        let
+          fits = builtins.stringLength requestedText <= remainingBytes;
+          text = if fits then requestedText else "... diagnostic output byte limit reached";
+        in
+        {
+          inherit text;
+          remaining = internal.max 0 (remaining - 1);
+          remainingBytes = if fits then remainingBytes - builtins.stringLength text else 0;
+        };
     in
     if remaining <= 0 then
       {
         text = "... diagnostic rendering limit reached";
         remaining = 0;
+        inherit remainingBytes;
+      }
+    else if remainingBytes <= 0 then
+      {
+        text = "... diagnostic output byte limit reached";
+        remaining = 0;
+        remainingBytes = 0;
       }
     else if depth > options.maxRelatedDepth then
       leaf "... diagnostic relation depth limit reached"
@@ -221,57 +239,79 @@ let
             heading = "related:";
             inherit id;
           }) boundedRelated.selected;
+        baseLines = [
+          (headline options topLevel diagnostic)
+        ]
+        ++ labels
+        ++ omission "labels" boundedLabels.omitted
+        ++ contexts
+        ++ omission "context entries" boundedContexts.omitted
+        ++ notes
+        ++ omission "notes" boundedNotes.omitted
+        ++ help
+        ++ omission "help entries" boundedHelp.omitted
+        ++ url
+        ++ suggestions
+        ++ omission "suggestions" boundedSuggestions.omitted;
+        baseText = builtins.concatStringsSep "\n" baseLines;
+        baseBytes = builtins.stringLength baseText;
+        baseFits = baseBytes <= remainingBytes;
         relationState =
           builtins.foldl'
             (
               state: relation:
-              if state.remaining <= 0 then
+              if state.remaining <= 0 || state.remainingBytes <= 0 then
                 state // { omitted = state.omitted + 1; }
               else
                 let
                   nested = renderDiagnosticResult {
                     inherit report options loadedSources;
                     id = internal.safeString "<invalid-reference>" relation.id;
-                    inherit (state) remaining;
+                    inherit (state) remaining remainingBytes;
                     depth = depth + 1;
                     visited = nextVisited;
                   };
+                  relationText = "${relation.heading}\n${internal.indent "  " nested.text}";
+                  overhead = builtins.stringLength relationText - builtins.stringLength nested.text + 1;
+                  fits = overhead <= nested.remainingBytes;
                 in
                 {
                   inherit (nested) remaining;
-                  inherit (state) omitted;
-                  lines = state.lines ++ [
-                    "${relation.heading}\n${internal.indent "  " nested.text}"
-                  ];
+                  remainingBytes = if fits then nested.remainingBytes - overhead else 0;
+                  omitted = state.omitted + (if fits then 0 else 1);
+                  lines = state.lines ++ (if fits then [ relationText ] else [ ]);
                 }
             )
             {
               remaining = remaining - 1;
+              remainingBytes = if baseFits then remainingBytes - baseBytes else 0;
               omitted = 0;
               lines = [ ];
             }
-            relationItems;
+            (if baseFits then relationItems else [ ]);
         omittedRelations = boundedCauses.omitted + boundedRelated.omitted + relationState.omitted;
-        text = builtins.concatStringsSep "\n" (
-          [ (headline options topLevel diagnostic) ]
-          ++ labels
-          ++ omission "labels" boundedLabels.omitted
-          ++ contexts
-          ++ omission "context entries" boundedContexts.omitted
-          ++ notes
-          ++ omission "notes" boundedNotes.omitted
-          ++ help
-          ++ omission "help entries" boundedHelp.omitted
-          ++ url
-          ++ suggestions
-          ++ omission "suggestions" boundedSuggestions.omitted
-          ++ relationState.lines
-          ++ omission "relations" omittedRelations
-        );
+        omittedLines = omission "relations" omittedRelations;
+        omittedText = builtins.concatStringsSep "\n" omittedLines;
+        omissionBytes = if omittedLines == [ ] then 0 else builtins.stringLength omittedText + 1;
+        includeOmission = omissionBytes <= relationState.remainingBytes;
+        text =
+          if !baseFits then
+            "... diagnostic omitted by output byte limit"
+          else
+            builtins.concatStringsSep "\n" (
+              baseLines ++ relationState.lines ++ (if includeOmission then omittedLines else [ ])
+            );
       in
       {
         inherit text;
         inherit (relationState) remaining;
+        remainingBytes =
+          if !baseFits then
+            0
+          else if includeOmission then
+            relationState.remainingBytes - omissionBytes
+          else
+            relationState.remainingBytes;
       };
 
   renderDiagnostic =
@@ -282,6 +322,8 @@ let
         remaining =
           arguments.remaining
             or (arguments.options.maxRenderedDiagnostics or profiles.default.maxRenderedDiagnostics);
+        remainingBytes =
+          arguments.remainingBytes or (arguments.options.maxOutputBytes or profiles.default.maxOutputBytes);
       }
     )).text;
 
@@ -299,19 +341,21 @@ let
         builtins.foldl'
           (
             state: id:
-            if state.remaining <= 0 then
+            if state.remaining <= 0 || state.remainingBytes <= 0 then
               state // { omitted = state.omitted + 1; }
             else
               let
+                separatorBytes = if state.index == 0 then 0 else 2;
                 rendered = renderDiagnosticResult {
                   inherit report options loadedSources;
                   id = internal.safeString "<invalid-root>" id;
                   inherit (state) remaining;
+                  remainingBytes = internal.max 0 (state.remainingBytes - separatorBytes);
                   topLevel = options.throwStyle && state.index == 0;
                 };
               in
               {
-                inherit (rendered) remaining;
+                inherit (rendered) remaining remainingBytes;
                 inherit (state) omitted;
                 index = state.index + 1;
                 rendered = state.rendered ++ [ rendered.text ];
@@ -319,6 +363,7 @@ let
           )
           {
             remaining = options.maxRenderedDiagnostics;
+            remainingBytes = options.maxOutputBytes;
             index = 0;
             omitted = 0;
             rendered = [ ];
