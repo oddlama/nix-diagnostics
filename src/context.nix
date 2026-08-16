@@ -25,11 +25,13 @@ let
     else if attempted.success && builtins.isAttrs attempted.value then
       let
         attrs = attempted.value;
-        public = removeAttrs (internal.jsonSafe { } attrs) [
-          "source"
-          "span"
-          "label"
-        ];
+        public = internal.jsonSafe { } (
+          removeAttrs attrs [
+            "source"
+            "span"
+            "label"
+          ]
+        );
       in
       public
       // (if attrs ? source then { source = sourceReference attrs.source; } else { })
