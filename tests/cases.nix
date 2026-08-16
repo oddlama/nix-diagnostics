@@ -957,6 +957,51 @@ let
       suggestions = [ structuredSuggestion ];
     })
   ];
+  explicitSourceIdReport = d.report.make {
+    sources = [ firstSource ];
+    diagnostics = [
+      (d.error {
+        code = "test.explicit-source-id";
+        message = "label uses an explicit source ID";
+        labels = [
+          (d.label.primary {
+            source = firstSource.id;
+            span = d.span.point {
+              line = 1;
+              column = 1;
+            };
+          })
+        ];
+      })
+    ];
+  };
+  structuredContextReport = d.report.fromList [
+    (d.error {
+      code = "test.structured-context";
+      message = "structured context";
+      context = [
+        (d.context.make {
+          message = "while reading the first definition";
+          source = firstSource;
+          span = d.span.point {
+            line = 1;
+            column = 1;
+          };
+          data.operation = "read";
+        })
+        (d.context.make {
+          message = "from a labeled context";
+          label = d.label.secondary {
+            source = secondSource;
+            span = d.span.point {
+              line = 1;
+              column = 1;
+            };
+          };
+        })
+      ];
+    })
+  ];
 
   unsafePayloadReport = d.report.fromList [
     (d.error {
@@ -1419,9 +1464,33 @@ in
     ok =
       structuredSuggestion.applicability == "manual"
       && builtins.length structuredSuggestion.edits == 1
-      && (builtins.head structuredSuggestion.edits).source == firstSource.id
+      && (builtins.head structuredSuggestion.edits).source == firstSource
       && (builtins.head structuredSuggestion.edits).replacement == "fixed"
+      && (builtins.head structuredSuggestionReport.diagnostics."diagnostic-0".suggestions).edits != [ ]
+      &&
+        (builtins.head
+          (builtins.head structuredSuggestionReport.diagnostics."diagnostic-0".suggestions).edits
+        ).source == firstSource.id
+      && builtins.hasAttr firstSource.id structuredSuggestionReport.sources
       && builtins.isString (builtins.toJSON structuredSuggestionReport);
+  }
+  {
+    name = "native labels accept explicitly registered source IDs";
+    ok =
+      d.report.isWire explicitSourceIdReport
+      && contains "first = bad;" (d.render.default explicitSourceIdReport);
+  }
+  {
+    name = "structured contexts register and serialize source references";
+    ok =
+      d.report.isWire structuredContextReport
+      && builtins.hasAttr firstSource.id structuredContextReport.sources
+      && builtins.hasAttr secondSource.id structuredContextReport.sources
+      &&
+        (builtins.head structuredContextReport.diagnostics."diagnostic-0".context).source == firstSource.id
+      &&
+        (builtins.head (builtins.tail structuredContextReport.diagnostics."diagnostic-0".context))
+        .label.source == secondSource.id;
   }
   {
     name = "non-JSON extension values are dropped during normalization";

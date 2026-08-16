@@ -1,4 +1,5 @@
 {
+  context,
   internal,
   label,
   suggestion,
@@ -58,10 +59,9 @@ let
       context =
         let
           attempted = builtins.tryEval (attrs.context or [ ]);
+          values = if attempted.success && builtins.isList attempted.value then attempted.value else [ ];
         in
-        internal.jsonSafe [ ] (
-          if attempted.success && builtins.isList attempted.value then attempted.value else [ ]
-        );
+        builtins.map context.normalize values;
       data =
         let
           attempted = builtins.tryEval (attrs.data or { });
@@ -111,7 +111,16 @@ let
 
   identify = value: diagnostic: normalize diagnostic // { id = internal.safeId null value; };
 
-  sources = diagnostic: builtins.map (item: item.source) (normalize diagnostic).labels;
+  sources =
+    diagnostic:
+    let
+      normalized = normalize diagnostic;
+    in
+    internal.concatMap (
+      item: if builtins.isAttrs item.source then [ item.source ] else [ ]
+    ) normalized.labels
+    ++ internal.concatMap suggestion.sources normalized.suggestions
+    ++ internal.concatMap context.sources normalized.context;
 
   wireWithoutId =
     diagnostic:
@@ -121,6 +130,8 @@ let
     (removeAttrs normalized [ "id" ])
     // {
       labels = builtins.map label.wire normalized.labels;
+      suggestions = builtins.map suggestion.wire normalized.suggestions;
+      context = builtins.map context.wire normalized.context;
     };
 
   wireWithId =

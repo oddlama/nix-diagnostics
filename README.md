@@ -163,9 +163,10 @@ suggestion = d.suggestion.make {
 problem = problem |> d.diagnostic.withSuggestion suggestion;
 ```
 
-Source descriptors become report-local source IDs, spans are normalized, invalid
-applicability values become `manual`, and malformed edits are discarded. An
-editing tool must verify `expectedHash` before applying an edit.
+Source descriptors become report-local source IDs and are registered even when
+used only by an edit. Spans are normalized, invalid applicability values become
+`manual`, and malformed edits are discarded. An editing tool must verify
+`expectedHash` before applying an edit.
 
 ### Guard a value
 
@@ -213,6 +214,11 @@ source, diagnostic, label, and span, and replaces malformed entries with explici
 protocol diagnostics. Unknown protocol fields are discarded; producer-specific
 information belongs under `data.<namespace>` and is retained when JSON-safe. `d.report.isWire` performs only a cheap top-level shape and
 version check.
+
+Native labels, suggestion edits, and structured contexts accept either a source
+descriptor or an explicitly registered source ID. Descriptors are collected into
+the report registry automatically. `d.context.make` normalizes optional `source`,
+`span`, and `label` references while retaining bounded JSON-safe producer fields.
 
 Reports are intentionally easy to compose:
 
@@ -290,6 +296,7 @@ The current public surface is grouped into a few small namespaces:
 - `source.file`, `source.inline`, `source.generated`, and `source.locationOnly`
 - `span.point`, `span.range`, `span.bytes`, and `span.locationFromAttr`
 - `label.primary`, `label.secondary`, and `label.atAttr`
+- `context.make`
 - `suggestion.make` and `suggestion.edit`
 - `report.make`, `report.fromList`, `report.fromWire`, `report.combine`, and graph
   validation helpers; `report.admissionLimits` and `report.graphLimits` expose

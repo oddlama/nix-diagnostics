@@ -6,7 +6,22 @@ let
   span = import ./span.nix { inherit internal source; };
   label = import ./label.nix { inherit internal source span; };
   suggestion = import ./suggestion.nix { inherit internal source span; };
-  diagnostic = import ./diagnostic.nix { inherit internal label suggestion; };
+  context = import ./context.nix {
+    inherit
+      internal
+      label
+      source
+      span
+      ;
+  };
+  diagnostic = import ./diagnostic.nix {
+    inherit
+      context
+      internal
+      label
+      suggestion
+      ;
+  };
   report = import ./report.nix {
     inherit
       diagnostic
@@ -20,6 +35,7 @@ let
 in
 {
   inherit
+    context
     diagnostic
     label
     render

@@ -270,8 +270,8 @@ text.
 - `related`: useful sibling diagnostics which are not a cause chain.
 - `notes`: additional explanatory text attached to this diagnostic.
 - `help`: actionable remediation text.
-- `context`: producer-supplied operation frames, each optionally labeled with a
-  source span.
+- `context`: producer-supplied operation frames, each optionally carrying a
+  normalized source/span or label reference plus bounded JSON-safe fields.
 
 Quiver maps a blocked computation's `blockedBy` IDs to generic causal edges and
 also retains the explicit relation in namespaced `data.quiver` if tooling needs to
@@ -299,9 +299,10 @@ comes later:
 }
 ```
 
-`suggestion.make` normalizes applicability and `suggestion.edit` resolves source
-descriptors to report-local IDs, normalizes spans/replacements, and admits only
-SHA-256 expected hashes. A renderer may show the suggestion without applying it.
+`suggestion.make` normalizes applicability and `suggestion.edit` retains source
+descriptors until report construction, where they are registered and replaced by
+report-local IDs. It also normalizes spans/replacements and admits only SHA-256
+expected hashes. A renderer may show the suggestion without applying it.
 An editing tool must validate the expected hash against current content before
 applying machine edits and must reject overlapping edits unless it defines an
 explicit ordering policy.
@@ -328,8 +329,11 @@ snippet permission. Location-only sources omit both embedded content and its has
 from the normalized wire report, which avoids renderer bypasses and low-entropy
 secret leakage through fingerprints.
 
-Source IDs are report-local references, not Quiver identity. Combining reports
-deduplicates compatible sources and deterministically renames conflicting IDs,
+Native labels, suggestion edits, and structured contexts accept either source
+descriptors or explicitly registered source IDs. Report construction collects all
+descriptors before replacing them with IDs, including sources used only by edits
+or context frames. Source IDs are report-local references, not Quiver identity.
+Combining reports deduplicates compatible sources and deterministically renames conflicting IDs,
 rewriting labels, suggestion edits, and known context references. Diagnostic-ID
 collisions use the same rule and rewrite roots, causes, and related edges. Opaque
 namespaced extension data is never heuristically rewritten.

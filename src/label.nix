@@ -4,8 +4,18 @@
   span,
 }:
 let
+  sourceReference =
+    value:
+    let
+      attempted = builtins.tryEval value;
+    in
+    if attempted.success && builtins.isAttrs attempted.value then
+      source.normalize attempted.value
+    else
+      internal.safeId "<missing-source>" value;
+
   make = primary: specification: {
-    source = source.normalize (specification.source or (source.locationOnly "<invalid source>"));
+    source = sourceReference (specification.source or "<missing-source>");
     span = span.normalize (
       specification.span or (span.point {
         line = 1;
@@ -70,7 +80,14 @@ let
     let
       label = normalize value;
     in
-    label // { source = label.source.id; };
+    label
+    // {
+      source =
+        if builtins.isAttrs label.source then
+          label.source.id
+        else
+          internal.safeId "<missing-source>" label.source;
+    };
 in
 {
   inherit

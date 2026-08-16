@@ -11,15 +11,18 @@ let
     in
     if safe != null && builtins.match "[0-9a-f]{64}" safe != null then safe else null;
 
-  sourceId =
+  sourceReference =
     value:
     let
       attempted = builtins.tryEval value;
     in
     if attempted.success && builtins.isAttrs attempted.value then
-      (source.normalize attempted.value).id
+      source.normalize attempted.value
     else
       internal.safeId "<missing-source>" value;
+
+  sourceId =
+    value: if builtins.isAttrs value then value.id else internal.safeId "<missing-source>" value;
 
   edit =
     specification:
@@ -28,7 +31,7 @@ let
       attrs = if attempted.success && builtins.isAttrs attempted.value then attempted.value else { };
     in
     {
-      source = sourceId (attrs.source or "<missing-source>");
+      source = sourceReference (attrs.source or "<missing-source>");
       span = span.normalize (attrs.span or { });
       replacement = internal.safeString "" (attrs.replacement or "");
       expectedHash = normalizeHash (attrs.expectedHash or null);
@@ -75,11 +78,36 @@ let
     };
 
   make = normalize;
+
+  wireEdit =
+    value:
+    let
+      normalized = edit value;
+    in
+    normalized // { source = sourceId normalized.source; };
+
+  wire =
+    value:
+    let
+      normalized = normalize value;
+    in
+    normalized // { edits = builtins.map wireEdit normalized.edits; };
+
+  sources =
+    value:
+    let
+      normalized = normalize value;
+    in
+    builtins.concatLists (
+      builtins.map (item: if builtins.isAttrs item.source then [ item.source ] else [ ]) normalized.edits
+    );
 in
 {
   inherit
     edit
     make
     normalize
+    sources
+    wire
     ;
 }
