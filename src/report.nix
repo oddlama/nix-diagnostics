@@ -248,11 +248,15 @@ let
     report:
     let
       normalized = normalize report;
+      inspection = graphInspection normalized;
     in
-    combine [
+    if inspection.issues == [ ] then
       normalized
-      (validationReport normalized)
-    ];
+    else
+      combine [
+        normalized
+        (fromList inspection.issues)
+      ];
 
   diagnosticIds = report: builtins.attrNames (normalize report).diagnostics;
 
@@ -277,9 +281,12 @@ let
       matchingRoots = builtins.filter (
         root:
         builtins.hasAttr root normalized.diagnostics
-        &&
-          builtins.any (hasSeverity severity normalized.diagnostics)
-            (reachableFrom normalized.diagnostics [ root ]).values
+        && (
+          hasSeverity severity normalized.diagnostics root
+          ||
+            builtins.any (hasSeverity severity normalized.diagnostics)
+              (reachableFrom normalized.diagnostics [ root ]).values
+        )
       ) (internal.idsOnly normalized.roots);
     in
     if matchingRoots != [ ] then matchingRoots else idsBySeverity severity normalized;
