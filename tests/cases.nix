@@ -227,6 +227,57 @@ let
       )
     )
   ];
+  outOfBoundsColumnReport = d.report.fromList [
+    (d.error {
+      code = "test.out-of-bounds-column";
+      message = "column out of bounds";
+      labels = [
+        (d.label.primary {
+          source = firstSource;
+          span = d.span.range {
+            start = {
+              line = 1;
+              column = 99;
+            };
+            end = {
+              line = 1;
+              column = 120;
+            };
+          };
+        })
+      ];
+    })
+  ];
+  outOfBoundsByteEndReport = d.report.fromList [
+    (d.error {
+      code = "test.out-of-bounds-byte-end";
+      message = "byte end out of bounds";
+      labels = [
+        (d.label.primary {
+          source = firstSource;
+          span = d.span.bytes {
+            offset = 1;
+            length = 1000;
+          };
+        })
+      ];
+    })
+  ];
+  endOfLinePointReport = d.report.fromList [
+    (d.error {
+      code = "test.end-of-line-point";
+      message = "end of line point";
+      labels = [
+        (d.label.primary {
+          source = firstSource;
+          span = d.span.point {
+            line = 1;
+            column = 13;
+          };
+        })
+      ];
+    })
+  ];
 
   cause =
     d.error {
@@ -1089,6 +1140,25 @@ in
     ok =
       contains "first.nix:99:1" (d.render.default outOfBoundsReport)
       && contains "source span is out of bounds" (d.render.default outOfBoundsReport);
+  }
+  {
+    name = "complete line-column spans are checked against source bounds";
+    ok =
+      contains "first.nix:1:99" (d.render.default outOfBoundsColumnReport)
+      && contains "source span is out of bounds" (d.render.default outOfBoundsColumnReport)
+      && !contains "────────────────" (d.render.default outOfBoundsColumnReport);
+  }
+  {
+    name = "exclusive byte-span ends are checked against source bounds";
+    ok =
+      contains "first.nix:byte 1+1000" (d.render.default outOfBoundsByteEndReport)
+      && contains "source span is out of bounds" (d.render.default outOfBoundsByteEndReport);
+  }
+  {
+    name = "one-past-line-end points remain valid";
+    ok =
+      contains "first.nix:1:13" (d.render.default endOfLinePointReport)
+      && !contains "source span is out of bounds" (d.render.default endOfLinePointReport);
   }
   {
     name = "causal graph renders causes";

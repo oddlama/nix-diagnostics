@@ -275,7 +275,9 @@ d.render.custom {
 
 Rendering options are normalized and clamped to hard safety ceilings. Collection
 and source-window truncation is explicit, and the labeled line remains visible
-even under tight limits. Single-line fields and excerpts neutralize terminal and
+even under tight limits. Start and exclusive-end coordinates are both checked
+against available source contents; a partially out-of-bounds span degrades to its
+location rather than drawing a misleading underline. Single-line fields and excerpts neutralize terminal and
 directional control characters. Byte limits never split UTF-8: oversized ASCII is
 clipped, while a non-ASCII field or source line which cannot be clipped safely is
 replaced with an explicit bounded omission. Rendering is deterministic and

@@ -364,8 +364,10 @@ Pure-Nix positions use one-based lines and columns, matching Nix diagnostics and
 When `end` exists it is exclusive. Zero-length byte spans and line/column points
 are valid and render as carets.
 
-The renderer validates bounds. An invalid span must not crash report rendering;
-it produces a note and renders the diagnostic without that snippet.
+The renderer validates both start and exclusive-end bounds, including line
+columns and `offset + length` for byte spans. An invalid or partially out-of-bounds
+span must not crash report rendering; it produces a note and renders the
+diagnostic without a misleading snippet.
 
 ### 4.3 Attrset provenance helper
 

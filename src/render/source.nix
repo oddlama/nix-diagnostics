@@ -91,43 +91,61 @@ let
         column = offset - selected.offset + 1;
       };
 
+  positionInBounds =
+    lines: position:
+    position != null
+    && position.line >= 1
+    && position.line <= builtins.length lines
+    && position.column >= 1
+    && position.column <= builtins.stringLength (builtins.elemAt lines (position.line - 1)) + 1;
+
   resolveSpan =
     content: value:
     if !builtins.isAttrs value then
       null
     else if (value.encoding or null) == "line-column" then
       let
-        start =
+        rawStart =
           value.start or {
             line = 1;
             column = 1;
           };
-      in
-      {
         start = {
-          line = internal.safeInt 1 (start.line or 1);
-          column = internal.safeInt 1 (start.column or 1);
+          line = internal.safeInt 1 (rawStart.line or 1);
+          column = internal.safeInt 1 (rawStart.column or 1);
         };
+        rawEnd = value.end or null;
         end =
-          let
-            end = value.end or null;
-          in
-          if end == null then
+          if rawEnd == null then
             null
           else
             {
-              line = internal.safeInt 1 (end.line or 1);
-              column = internal.safeInt 1 (end.column or 1);
+              line = internal.safeInt 1 (rawEnd.line or 1);
+              column = internal.safeInt 1 (rawEnd.column or 1);
             };
+        lines = if content == null then [ ] else internal.splitLines content;
+        ordered =
+          end == null || end.line > start.line || (end.line == start.line && end.column >= start.column);
+        valid =
+          if content == null then
+            null
+          else
+            positionInBounds lines start && (end == null || positionInBounds lines end) && ordered;
+      in
+      {
+        inherit start end valid;
       }
     else if (value.encoding or null) == "utf8-bytes" && content != null then
       let
         offset = internal.safeInt 0 (value.offset or 0);
         size = internal.safeInt 0 (value.length or 0);
+        contentSize = builtins.stringLength content;
+        valid = offset >= 0 && size >= 0 && offset <= contentSize && size <= contentSize - offset;
       in
       {
-        start = byteLocation content offset;
-        end = byteLocation content (offset + size);
+        start = if valid then byteLocation content offset else null;
+        end = if valid then byteLocation content (offset + size) else null;
+        inherit valid;
       }
     else
       null;
@@ -311,7 +329,12 @@ let
       lines = if loaded.available then internal.splitLines loaded.content else [ ];
       start = if effectiveLocation == null then null else effectiveLocation.start;
       validLine =
-        loaded.available && start != null && start.line >= 1 && start.line <= builtins.length lines;
+        loaded.available
+        && location != null
+        && location.valid
+        && start != null
+        && start.line >= 1
+        && start.line <= builtins.length lines;
     in
     if !validLine then
       let
@@ -422,7 +445,12 @@ let
       start = if effective == null then null else effective.start;
       lines = if loaded.available then internal.splitLines loaded.content else [ ];
       hasLine =
-        start != null && loaded.available && start.line >= 1 && start.line <= builtins.length lines;
+        start != null
+        && loaded.available
+        && location != null
+        && location.valid
+        && start.line >= 1
+        && start.line <= builtins.length lines;
     in
     "At ${locationText options source effective (label.span or { })}"
     + (
