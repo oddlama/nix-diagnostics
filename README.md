@@ -4,9 +4,10 @@
 experimental. Until the first standalone release there may be breaking changes
 at any time.**
 
-The current test suite runs on Nix 2.31.5. A minimum supported Nix version has not
-been established yet; the core library itself does not require pipe operators,
-but the examples and tests enable them for readability.
+The minimum supported Nix release is 2.24, which introduced the experimental pipe
+operators used by the examples and expression tests. CI targets Nix 2.24.14 and
+2.31.3; the current local suite also passes on 2.31.5. The core library itself does
+not require pipe syntax when imported directly.
 
 `nix-diagnostics` is a builtins-only diagnostics protocol and source-aware
 renderer for pure Nix. It lets libraries accumulate structured errors, warnings,
@@ -340,7 +341,9 @@ Licensed under the [Apache License 2.0](./LICENSE).
 
 The expression suite checks normalized data and deterministic rendering in one
 evaluator process. The process suite separately verifies real exit codes, stderr,
-`throw`, `builtins.warn`, source excerpts, and sensitive-source redaction:
+`throw`, `builtins.warn`, source excerpts, source-read authority, and
+sensitive-source redaction. Each process case has a 30-second timeout when GNU
+`timeout` is available (`NIX_DIAGNOSTICS_TEST_TIMEOUT` overrides it):
 
 ```sh
 nix --accept-flake-config eval --json path:.#testReport
@@ -351,4 +354,5 @@ nix --accept-flake-config eval --raw path:.#test
 `nix flake check` may still be used as a structural flake check, but it does not
 force the custom `testReport` and `test` outputs. Run the commands above when you
 actually want to know whether the tests pass. Computers remain annoyingly literal
-about this distinction.
+about this distinction. GitHub Actions runs both suites against the oldest
+supported Nix line and a current release; action revisions are commit-pinned.

@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Nix ${{ matrix.nix }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        nix:
+          - 2.24.14
+          - 2.31.3
+    steps:
+      # actions/checkout v4, pinned to the tag commit.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install Nix
+        # cachix/install-nix-action v31, pinned to the dereferenced tag commit.
+        uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
+        with:
+          install_url: https://releases.nixos.org/nix/nix-${{ matrix.nix }}/install
+      - name: Evaluate expression tests
+        run: nix --accept-flake-config eval --raw path:.#test
+      - name: Run process tests
+        run: ./tests/process/run.sh

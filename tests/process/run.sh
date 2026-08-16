@@ -9,7 +9,11 @@ export NIX_DIAGNOSTICS_ROOT="$root"
 
 nix_eval() {
   local case_name="$1"
-  nix --extra-experimental-features "nix-command pipe-operators" \
+  local runner=(nix)
+  if command -v timeout >/dev/null 2>&1; then
+    runner=(timeout --signal=TERM --kill-after=5 "${NIX_DIAGNOSTICS_TEST_TIMEOUT:-30}" nix)
+  fi
+  "${runner[@]}" --extra-experimental-features "nix-command pipe-operators" \
     eval --impure --show-trace \
     --expr "
       let
