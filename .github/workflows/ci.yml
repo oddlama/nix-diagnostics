@@ -26,7 +26,7 @@ jobs:
         with:
           install_url: https://releases.nixos.org/nix/nix-${{ matrix.nix }}/install
       - name: Evaluate expression tests
-        run: nix --accept-flake-config eval --raw path:.#test
+        run: nix --accept-flake-config eval --raw 'path:.?dir=tests#test'
       - name: Run process tests
         run: ./tests/process/run.sh
       - name: Run ANSI showcase
@@ -46,9 +46,9 @@ jobs:
         uses: samueldr/lix-gha-installer-action@a0fee77b2a98bb7c5c0ed7ae6d6ad4903dbdad0d
       - name: Show evaluator version
         run: nix --version
-      - name: Evaluate expression tests
-        run: nix --accept-flake-config eval --raw path:.#test
-      - name: Run process tests
+      - name: Evaluate expression tests with upstream Nix
+        run: nix --accept-flake-config run 'path:.?dir=tests#test'
+      - name: Run process tests with Lix
         run: ./tests/process/run.sh
       - name: Run ANSI showcase
         run: |

@@ -4,10 +4,9 @@
 experimental. Until the first standalone release there may be breaking changes
 at any time.**
 
-The minimum supported Nix release is 2.24, which introduced the experimental pipe
-operators used by the examples and expression tests. CI targets Nix 2.24.14 and
-2.31.3; the current local suite also passes on 2.31.5. The core library itself does
-not require pipe syntax when imported directly.
+The minimum supported Nix release is 2.24. CI targets Nix 2.24.14 and 2.31.3;
+current Lix runs the pipe-free process suite while the test-support subflake uses
+upstream Nix for expression tests. The library itself uses no experimental syntax.
 
 `nix-diagnostics` is a builtins-only diagnostics protocol and source-aware
 renderer for pure Nix. It lets libraries accumulate structured errors, warnings,
@@ -54,8 +53,6 @@ Add the standalone flake as an input:
 
 ```nix
 {
-  nixConfig.extra-experimental-features = [ "pipe-operators" ];
-
   inputs.nix-diagnostics.url = "github:oddlama/nix-diagnostics";
 
   outputs = { nix-diagnostics, ... }:
@@ -68,9 +65,10 @@ Add the standalone flake as an input:
 }
 ```
 
-The library can also be imported directly with `import ./src` from a standalone
-checkout. During development, consumers can substitute a local checkout without
-changing or relocking their declared input:
+The main flake has no inputs. Its test/showcase support is isolated in
+`tests/flake.nix`, so downstream consumers do not acquire nixpkgs through the
+library input. During development, consumers can substitute a local checkout
+without changing or relocking their declared input:
 
 ```sh
 nix eval \
@@ -78,7 +76,14 @@ nix eval \
   .#your-output
 ```
 
-Pipe operators are only required for the pipeline style used in the examples.
+### Without flakes
+
+From a checkout, import the library directly; it has no dependencies:
+
+```nix
+let d = import ./nix-diagnostics/src;
+in d.report.fromList [ (d.error { code = "example"; message = "failed"; }) ]
+```
 
 ### Run the showcase
 
@@ -112,22 +117,21 @@ let
     '';
   };
 
-  problem =
-    d.error {
-      code = "provider.ambiguous";
-      message = "multiple providers match the blog executor";
-    }
-    |> d.diagnostic.withLabel (
-      d.label.primary {
+  problem = d.diagnostic.withHelp "select a provider explicitly" (
+    d.diagnostic.withLabel
+      (d.label.primary {
         inherit source;
         span = d.span.range {
           start = { line = 1; column = 1; };
           end = { line = 1; column = 14; };
         };
         message = "this service needs exactly one executor";
-      }
-    )
-    |> d.diagnostic.withHelp "select a provider explicitly";
+      })
+      (d.error {
+        code = "provider.ambiguous";
+        message = "multiple providers match the blog executor";
+      })
+  );
 
   report = d.report.fromList [ problem ];
 in
@@ -175,7 +179,7 @@ suggestion = d.suggestion.make {
   ];
 };
 
-problem = problem |> d.diagnostic.withSuggestion suggestion;
+problem = d.diagnostic.withSuggestion suggestion problem;
 ```
 
 Source descriptors become report-local source IDs and are registered even when
@@ -225,14 +229,19 @@ protocol diagnostic rather than silently disappearing.
 Only diagnostics reachable from `report.roots` through cause or related edges are
 active; unreachable registry entries neither block nor render.
 
-### Combine reports
+### Admit and combine reports
 
-Reports constructed by another process or library should enter through
-`d.report.fromWire`. It validates the format and protocol version, normalizes every
-source, diagnostic, label, and span, and replaces malformed entries with explicit
-protocol diagnostics. Unknown protocol fields are discarded; producer-specific
-information belongs under `data.<namespace>` and is retained when JSON-safe. `d.report.isWire` performs only a cheap top-level shape and
-version check.
+A decoded protocol value from another process or library should enter through
+`d.report.fromValue`; JSON text should enter through `d.report.fromJSON`. Both
+validate the format and protocol version, normalize every source, diagnostic,
+label, and span, and replace malformed entries with explicit protocol diagnostics.
+JSON input has a byte ceiling before decoding. `d.report.toJSON` serializes a
+normalized report, while `isValue` performs a non-normalizing shape and version
+check on a decoded value. Malformed JSON syntax still throws from
+`builtins.fromJSON`: pure Nix cannot reliably catch that parser exception, so use
+`fromJSON` only when syntax is already trusted and use `fromValue` at the protocol
+admission boundary. Unknown protocol fields are discarded; producer-specific
+information belongs under `data.<namespace>` and is retained when JSON-safe.
 
 Native labels, suggestion edits, and structured contexts accept either a source
 descriptor or an explicitly registered source ID. Descriptors are collected into
@@ -334,8 +343,9 @@ The current public surface is grouped into a few small namespaces:
 - `label.primary`, `label.secondary`, and `label.atAttr`
 - `context.make`
 - `suggestion.make` and `suggestion.edit`
-- `report.make`, `report.fromList`, `report.fromWire`, `report.combine`, and graph
-  validation helpers; `report.admissionLimits`, `report.extensionLimits`, and
+- `report.make`, `report.fromList`, `report.fromValue`, `report.fromJSON`,
+  `report.toJSON`, `report.isValue`, `report.combine`, and graph validation helpers;
+  `report.admissionLimits`, `report.extensionLimits`, `report.jsonLimits`, and
   `report.graphLimits` expose the structural safety envelopes
 - `render.default`, `render.ansi`, `render.ascii`, `render.narrated`,
   `render.compact`, `render.files`, `render.ansiFiles`, and `render.custom`, plus
@@ -353,7 +363,7 @@ shared documentation approach with Quiver.
 
 The diagnostic model and rendering UX are strongly inspired by
 [`miette`](https://github.com/zkat/miette), an excellent Rust diagnostics
-library (check it out).
+library (check it out!).
 
 `nix-diagnostics` is an independent pure-Nix implementation and does not depend
 on miette at runtime. Many thanks to its authors and contributors for building a
@@ -372,9 +382,16 @@ sensitive-source redaction. Each process case has a 30-second timeout when GNU
 `timeout` is available (`NIX_DIAGNOSTICS_TEST_TIMEOUT` overrides it):
 
 ```sh
-nix --accept-flake-config eval --json path:.#testReport
-nix --accept-flake-config eval --raw path:.#test
+nix --accept-flake-config eval --json 'path:.?dir=tests#testReport'
+nix --accept-flake-config eval --raw 'path:.?dir=tests#test'
 ./tests/process/run.sh
+```
+
+On an evaluator without pipe-operator support, the test app runs the expression
+suite with the upstream Nix package pinned by the support flake:
+
+```sh
+nix --accept-flake-config run 'path:.?dir=tests#test'
 ```
 
 Comparative evaluator profiling lives in [`benchmarks/`](./benchmarks/README.md).
@@ -382,10 +399,9 @@ The standard-library runner uses isolated evaluator processes, warmups, repeated
 samples, `--no-eval-cache`, GNU `time`, and records wall/RSS distributions without
 creating a CI timing threshold.
 
-`nix flake check` may still be used as a structural flake check, but it does not
-force the custom `testReport` and `test` outputs. Run the commands above when you
-actually want to know whether the tests pass. Computers remain annoyingly literal
-about this distinction. GitHub Actions runs both suites against the oldest
-supported Nix line, a current Nix release, and current Lix. Action revisions are
-commit-pinned; the Lix lane intentionally follows the installer project's current
-stable evaluator so it catches cross-implementation drift.
+`nix flake check 'path:.?dir=tests'` may still be used as a structural support-flake
+check, but it does not force the custom `testReport` and `test` outputs. Run the
+commands above when you actually want to know whether the tests pass. GitHub
+Actions runs expression tests directly on the supported Nix versions. The Lix lane
+runs the pipe-free process suite with Lix and delegates only the pipe-syntax
+expression suite to the support flake's pinned upstream Nix.

@@ -10,10 +10,12 @@ Requirements:
 - Python 3 standard library
 - GNU `time` available on `PATH`
 
-Run the full default matrix with one warmup and five measured samples:
+Run the full default matrix with one warmup and five measured samples directly,
+or through the dependency-isolated test-support flake:
 
 ```sh
 ./benchmarks/run.py --output benchmark-results.json
+nix run 'path:.?dir=tests#benchmark' -- --output benchmark-results.json
 ```
 
 Run a quick focused comparison:
@@ -48,7 +50,7 @@ with `--scales`; source body size is configurable with `--source-bytes`.
 ## Phases
 
 - `construct`: native constructor and report normalization
-- `admit`: canonical wire admission through `report.fromWire`
+- `admit`: canonical decoded-value admission through `report.fromValue`
 - `validate`: bounded graph inspection
 - `compact`: compact rendering
 - `graphical`: default source-aware rendering

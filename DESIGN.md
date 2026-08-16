@@ -40,7 +40,10 @@ Desired properties:
 
 The implementation is an independently evaluable standalone flake. It is
 Quiver's only product input, has no inputs of its own, and does not import Quiver
-implementation modules. Quiver pins the upstream repository and uses an ephemeral
+implementation modules. A separate `tests/flake.nix` pins nixpkgs for development
+scripts and upstream-Nix expression tests; the main flake reaches it lazily only
+when forwarding the showcase app, so downstream input graphs remain empty.
+Quiver pins the upstream repository and uses an ephemeral
 local input override while developing both projects together.
 
 ## 2. Lessons from miette
@@ -232,11 +235,15 @@ protocol errors: unlike report combination, there is no enclosing scope which ca
 unambiguously rewrite references to one of the duplicate entries.
 
 Native constructors and foreign admission are separate boundaries. `report.make`
-and `report.fromList` construct reports from native diagnostic values;
-`report.fromWire` validates format/version and normalizes every wire source,
-diagnostic, label, and span. Malformed foreign entries become explicit protocol
-diagnostics rather than trusted marker values. Unknown protocol fields are
-discarded; JSON-safe producer extensions survive only under namespaced `data`.
+and `report.fromList` construct reports from native diagnostic values.
+`report.fromValue` admits an already decoded protocol value, while
+`report.fromJSON` applies a document byte limit, decodes syntactically trusted
+JSON, and then uses the same admission path. Nix JSON parser failures are not
+reliably catchable, so `fromValue` remains the robust semantic boundary after an
+external or otherwise trusted decoder. `report.toJSON` serializes normalized reports. Malformed
+foreign entries become explicit protocol diagnostics rather than trusted marker
+values. Unknown protocol fields are discarded; JSON-safe producer extensions
+survive only under namespaced `data`.
 
 Structural normalization does not eagerly reject dangling IDs because partial
 reports may be combined with the diagnostics they reference. At a closed
