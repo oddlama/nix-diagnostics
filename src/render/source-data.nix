@@ -1,0 +1,175 @@
+{ internal }:
+let
+  load =
+    options: source:
+    let
+      embedded = internal.safeString null (source.content or null);
+      origin = source.origin or { };
+      path = internal.safeString null (origin.path or null);
+      fileLoadingAllowed = options.sourceLoading == "declared-files";
+      attempted =
+        if embedded != null then
+          {
+            success = true;
+            value = embedded;
+            reason = null;
+          }
+        else if path != null && fileLoadingAllowed && builtins.pathExists path then
+          internal.forceTry (builtins.readFile path)
+          // {
+            reason = "unavailable";
+          }
+        else
+          {
+            success = false;
+            value = null;
+            reason = if path != null && !fileLoadingAllowed then "loading-disabled" else "unavailable";
+          };
+      expectedHash = internal.safeString null (source.hash or null);
+      actualHash =
+        if attempted.success && builtins.isString attempted.value then
+          builtins.hashString "sha256" attempted.value
+        else
+          null;
+      stale = expectedHash != null && actualHash != null && expectedHash != actualHash;
+    in
+    if attempted.success && builtins.isString attempted.value && !stale then
+      {
+        available = true;
+        content = attempted.value;
+        lines = internal.splitLines attempted.value;
+        rawLines = internal.splitLinesRaw attempted.value;
+        reason = null;
+      }
+    else
+      {
+        available = false;
+        content = null;
+        lines = [ ];
+        rawLines = [ ];
+        reason = if stale then "hash-mismatch" else attempted.reason;
+      };
+
+  unavailableNote =
+    loaded:
+    if loaded.reason == "hash-mismatch" then
+      "source hash mismatch; location only"
+    else if loaded.reason == "loading-disabled" then
+      "file source loading disabled; location only"
+    else
+      "source unavailable; location only";
+
+  byteLocation =
+    rawLines: offset:
+    let
+      folded =
+        builtins.foldl'
+          (state: text: {
+            offset = state.offset + builtins.stringLength text + 1;
+            line = state.line + 1;
+            entries = state.entries ++ [
+              {
+                inherit (state) offset line;
+                length = builtins.stringLength text;
+              }
+            ];
+          })
+          {
+            offset = 0;
+            line = 1;
+            entries = [ ];
+          }
+          rawLines;
+      inherit (folded) entries;
+      matches = builtins.filter (
+        entry: offset >= entry.offset && offset <= entry.offset + entry.length
+      ) entries;
+      selected = if matches == [ ] then null else builtins.head matches;
+    in
+    if selected == null then
+      null
+    else
+      {
+        inherit (selected) line;
+        column = offset - selected.offset + 1;
+      };
+
+  positionInBounds =
+    lines: position:
+    position != null
+    && position.line >= 1
+    && position.line <= builtins.length lines
+    && position.column >= 1
+    && position.column <= builtins.stringLength (builtins.elemAt lines (position.line - 1)) + 1;
+
+  resolveSpanLoaded =
+    loaded: value:
+    let
+      inherit (loaded) content;
+    in
+    if !builtins.isAttrs value then
+      null
+    else if (value.encoding or null) == "line-column" then
+      let
+        rawStart =
+          value.start or {
+            line = 1;
+            column = 1;
+          };
+        start = {
+          line = internal.safeInt 1 (rawStart.line or 1);
+          column = internal.safeInt 1 (rawStart.column or 1);
+        };
+        rawEnd = value.end or null;
+        end =
+          if rawEnd == null then
+            null
+          else
+            {
+              line = internal.safeInt 1 (rawEnd.line or 1);
+              column = internal.safeInt 1 (rawEnd.column or 1);
+            };
+        inherit (loaded) lines;
+        ordered =
+          end == null || end.line > start.line || (end.line == start.line && end.column >= start.column);
+        valid =
+          if content == null then
+            null
+          else
+            positionInBounds lines start && (end == null || positionInBounds lines end) && ordered;
+      in
+      {
+        inherit start end valid;
+      }
+    else if (value.encoding or null) == "utf8-bytes" && content != null then
+      let
+        offset = internal.safeInt 0 (value.offset or 0);
+        size = internal.safeInt 0 (value.length or 0);
+        contentSize = builtins.stringLength content;
+        valid = offset >= 0 && size >= 0 && offset <= contentSize && size <= contentSize - offset;
+      in
+      {
+        start = if valid then byteLocation loaded.rawLines offset else null;
+        end = if valid then byteLocation loaded.rawLines (offset + size) else null;
+        inherit valid;
+      }
+    else
+      null;
+
+  resolveSpan =
+    content: value:
+    resolveSpanLoaded {
+      inherit content;
+      lines = if content == null then [ ] else internal.splitLines content;
+      rawLines = if content == null then [ ] else internal.splitLinesRaw content;
+    } value;
+
+in
+{
+  inherit
+    load
+    resolveSpan
+    resolveSpanLoaded
+    unavailableNote
+    ;
+}
