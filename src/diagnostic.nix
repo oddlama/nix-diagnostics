@@ -82,13 +82,21 @@ let
     let
       normalized = normalize diagnostic;
     in
-    normalized // { "${field}" = normalized.${field} ++ [ value ]; };
+    normalize (normalized // { "${field}" = normalized.${field} ++ [ value ]; });
 
-  withLabel = value: append "labels" (label.normalize value);
+  withLabel =
+    value: diagnostic:
+    let
+      attempted = builtins.tryEval value;
+    in
+    if attempted.success && attempted.value == null then
+      normalize diagnostic
+    else
+      append "labels" value diagnostic;
   withHelp = value: append "help" value;
   withNote = value: append "notes" value;
   withTag = value: append "tags" value;
-  withSuggestion = value: append "suggestions" (suggestion.normalize value);
+  withSuggestion = value: append "suggestions" value;
   withContext = value: append "context" value;
   withCauseId = value: append "causes" value;
   withRelatedId = value: append "related" value;

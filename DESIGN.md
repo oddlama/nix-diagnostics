@@ -243,7 +243,7 @@ reports may be combined with the diagnostics they reference. At a closed
 boundary, `report.validate` detects dangling active roots/edges, missing sources
 referenced by labels/context/suggestion edits, and returns causal cycle witnesses; it need not enumerate every elementary cycle. `report.withValidation`
 turns those findings into ordinary protocol diagnostics,
-and `guard` applies that validation automatically. Renderers independently retain
+and `guard` applies that validation unconditionally at its closed boundary. Renderers independently retain
 missing-edge, cycle, and depth guards for malformed foreign reports.
 
 ### 3.2 Severity and classification
@@ -302,9 +302,10 @@ comes later:
 `suggestion.make` normalizes applicability and `suggestion.edit` retains source
 descriptors until report construction, where they are registered and replaced by
 report-local IDs. It also normalizes spans/replacements and admits only SHA-256
-expected hashes. A renderer may show the suggestion without applying it.
-An editing tool must validate the expected hash against current content before
-applying machine edits and must reject overlapping edits unless it defines an
+expected hashes. Requested `machine` applicability is downgraded to `maybe` when
+there are no edits or any edit lacks an expected hash. A renderer may show the
+suggestion without applying it. An editing tool must validate every expected hash
+against current content before applying machine edits and must reject overlapping edits unless it defines an
 explicit ordering policy.
 
 ## 4. Sources and spans
@@ -543,8 +544,6 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
   maxSourceLines = 12;
   maxLineBytes = 240;
   maxTextBytes = 2048;
-  emitWarnings = true;
-  emitAdvice = false;
 }
 ```
 

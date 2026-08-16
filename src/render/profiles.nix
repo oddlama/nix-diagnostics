@@ -19,8 +19,6 @@ let
     maxLineBytes = 240;
     maxTextBytes = 2048;
     maxUnderline = 80;
-    emitWarnings = true;
-    emitAdvice = false;
     throwStyle = false;
   };
 in

@@ -70,11 +70,16 @@ let
           ) attemptedEdits.value
         else
           [ ];
+      normalizedEdits = builtins.map edit edits;
+      requestedApplicability = normalizeApplicability (attrs.applicability or "manual");
+      machineSafe =
+        normalizedEdits != [ ] && builtins.all (item: item.expectedHash != null) normalizedEdits;
     in
     {
       message = internal.safeString "suggested change" (attrs.message or "suggested change");
-      applicability = normalizeApplicability (attrs.applicability or "manual");
-      edits = builtins.map edit edits;
+      applicability =
+        if requestedApplicability == "machine" && !machineSafe then "maybe" else requestedApplicability;
+      edits = normalizedEdits;
     };
 
   make = normalize;

@@ -75,8 +75,6 @@ let
       maxLineBytes = boundedInt 16 16384 base.maxLineBytes (raw.maxLineBytes or base.maxLineBytes);
       maxTextBytes = boundedInt 32 16384 base.maxTextBytes (raw.maxTextBytes or base.maxTextBytes);
       maxUnderline = boundedInt 1 1000 base.maxUnderline (raw.maxUnderline or base.maxUnderline);
-      emitWarnings = internal.safeBool base.emitWarnings (raw.emitWarnings or base.emitWarnings);
-      emitAdvice = internal.safeBool base.emitAdvice (raw.emitAdvice or base.emitAdvice);
       throwStyle = internal.safeBool base.throwStyle (raw.throwStyle or base.throwStyle);
     }
     // (

@@ -114,6 +114,23 @@ let
     attrs = positioned;
     message = "declared here";
   };
+  unavailablePositionLabel = d.label.atAttr {
+    attr = "absent";
+    attrs = positioned;
+  };
+  nullLabelDiagnostic = d.diagnostic.withLabel unavailablePositionLabel (
+    d.error {
+      code = "test.null-label";
+      message = "position is optional";
+    }
+  );
+  normalizedCombinatorDiagnostic =
+    d.error {
+      code = "test.normalized-combinator";
+      message = "combinators stay normalized";
+    }
+    |> d.diagnostic.withHelp (_: true)
+    |> d.diagnostic.withCauseId "";
   positionedReport = d.report.fromList [
     (
       d.error {
@@ -692,16 +709,24 @@ let
   };
   deepGraphInspection = d.report.validate deepGraphReport;
 
+  danglingWarningReport = d.report.fromList [
+    (d.warning {
+      id = "dangling-warning";
+      code = "test.dangling-warning";
+      message = "warning with missing cause";
+      causes = [ "absent" ];
+    })
+  ];
   danglingWarningGuard = builtins.tryEval (
     d.guard {
-      report = d.report.fromList [
-        (d.warning {
-          id = "dangling-warning";
-          code = "test.dangling-warning";
-          message = "warning with missing cause";
-          causes = [ "absent" ];
-        })
-      ];
+      report = danglingWarningReport;
+      value = true;
+    }
+  );
+  graphBypassAttempt = builtins.tryEval (
+    d.guard {
+      report = danglingWarningReport;
+      validateGraph = false;
       value = true;
     }
   );
@@ -1001,6 +1026,25 @@ let
       (_: true)
     ];
   };
+  unsafeMachineSuggestion = d.suggestion.make {
+    message = "unsafe machine edit";
+    applicability = "machine";
+    edits = [
+      {
+        source = firstSource;
+        span = d.span.point {
+          line = 1;
+          column = 1;
+        };
+        replacement = "fixed";
+      }
+    ];
+  };
+  emptyMachineSuggestion = d.suggestion.make {
+    message = "empty machine edit";
+    applicability = "machine";
+    edits = [ ];
+  };
   structuredSuggestionReport = d.report.fromList [
     (d.error {
       code = "test.suggestion";
@@ -1112,6 +1156,15 @@ in
   {
     name = "unsafeGetAttrPos source can be rendered directly";
     ok = positionLabel != null && contains "broken = 123;" positionedRender;
+  }
+  {
+    name = "optional attr positions compose without synthetic labels";
+    ok =
+      unavailablePositionLabel == null
+      && nullLabelDiagnostic.labels == [ ]
+      && builtins.isString (builtins.toJSON normalizedCombinatorDiagnostic)
+      && normalizedCombinatorDiagnostic.help == [ ]
+      && normalizedCombinatorDiagnostic.causes == [ ];
   }
   {
     name = "default rendering never reads paths from foreign reports";
@@ -1353,6 +1406,10 @@ in
     ok = !danglingWarningGuard.success;
   }
   {
+    name = "guard graph validation cannot be bypassed";
+    ok = !graphBypassAttempt.success;
+  }
+  {
     name = "graph validation stops at explicit safety limits";
     ok =
       !deepGraphInspection.ok
@@ -1543,6 +1600,11 @@ in
         ).source == firstSource.id
       && builtins.hasAttr firstSource.id structuredSuggestionReport.sources
       && builtins.isString (builtins.toJSON structuredSuggestionReport);
+  }
+  {
+    name = "unsafe machine suggestions are downgraded";
+    ok =
+      unsafeMachineSuggestion.applicability == "maybe" && emptyMachineSuggestion.applicability == "maybe";
   }
   {
     name = "native labels accept explicitly registered source IDs";

@@ -165,8 +165,9 @@ problem = problem |> d.diagnostic.withSuggestion suggestion;
 
 Source descriptors become report-local source IDs and are registered even when
 used only by an edit. Spans are normalized, invalid applicability values become
-`manual`, and malformed edits are discarded. An editing tool must verify
-`expectedHash` before applying an edit.
+`manual`, and malformed edits are discarded. A `machine` suggestion with no edits
+or any edit lacking `expectedHash` is downgraded to `maybe`. An editing tool must
+still verify every hash and reject conflicting edits before applying them.
 
 ### Guard a value
 
@@ -200,7 +201,8 @@ d.guard {
 }
 ```
 
-Graph validation runs automatically at this boundary. A dangling cause, related
+Graph validation always runs at this closed boundary and cannot be disabled by a
+report producer. A dangling cause, related
 diagnostic, label/context/edit source, or causal cycle therefore becomes a
 protocol diagnostic rather than silently disappearing.
 Only diagnostics reachable from `report.roots` through cause or related edges are
@@ -294,7 +296,8 @@ without changing the report protocol.
 The current public surface is grouped into a few small namespaces:
 
 - `error`, `warning`, and `advice`
-- `diagnostic.*` immutable combinators
+- `diagnostic.*` immutable combinators, which return normalized values and treat
+  an unavailable (`null`) optional label as a no-op
 - `source.file`, `source.inline`, `source.generated`, and `source.locationOnly`
 - `span.point`, `span.range`, `span.bytes`, and `span.locationFromAttr`
 - `label.primary`, `label.secondary`, and `label.atAttr`

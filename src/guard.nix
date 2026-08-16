@@ -4,7 +4,7 @@ let
     specification:
     let
       base = report.normalize specification.report;
-      normalized = if specification.validateGraph or true then report.withValidation base else base;
+      normalized = report.withValidation base;
       errors = report.errors normalized;
       warnings = report.warnings normalized;
       advice = report.advice normalized;
