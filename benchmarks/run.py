@@ -24,7 +24,15 @@ DEFAULT_MATRIX = {
     "shared": [10, 50, 200],
     "source-heavy": [10, 50, 100],
 }
-DEFAULT_PHASES = ["construct", "admit", "validate", "compact", "graphical", "guard"]
+DEFAULT_PHASES = [
+    "construct",
+    "admit",
+    "validate",
+    "compact",
+    "graphical",
+    "throw-render",
+    "guard",
+]
 
 
 def parse_csv(value: str) -> list[str]:

@@ -108,6 +108,8 @@ let
       d.render.compact report
     else if phase == "graphical" then
       d.render.default report
+    else if phase == "throw-render" then
+      d.render.forThrow report
     else if phase == "guard" then
       d.guard {
         inherit report;

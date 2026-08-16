@@ -52,6 +52,7 @@ with `--scales`; source body size is configurable with `--source-bytes`.
 - `validate`: bounded graph inspection
 - `compact`: compact rendering
 - `graphical`: default source-aware rendering
+- `throw-render`: error-root selection and throw-profile rendering, without throwing
 - `guard`: complete process-level validation/render/throw path; exit status 1 is
   expected and stderr is discarded so terminal I/O does not dominate the sample
 
