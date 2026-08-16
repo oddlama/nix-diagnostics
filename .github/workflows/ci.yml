@@ -29,6 +29,11 @@ jobs:
         run: nix --accept-flake-config eval --raw path:.#test
       - name: Run process tests
         run: ./tests/process/run.sh
+      - name: Run ANSI showcase
+        run: |
+          nix run path:.#showcase > showcase.out
+          grep -Fq 'showcase::provider::ambiguous' showcase.out
+          grep -Fq $'\033[' showcase.out
 
   lix:
     name: Current Lix
@@ -45,3 +50,8 @@ jobs:
         run: nix --accept-flake-config eval --raw path:.#test
       - name: Run process tests
         run: ./tests/process/run.sh
+      - name: Run ANSI showcase
+        run: |
+          nix run path:.#showcase > showcase.out
+          grep -Fq 'showcase::provider::ambiguous' showcase.out
+          grep -Fq $'\033[' showcase.out
