@@ -29,3 +29,19 @@ jobs:
         run: nix --accept-flake-config eval --raw path:.#test
       - name: Run process tests
         run: ./tests/process/run.sh
+
+  lix:
+    name: Current Lix
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout v4, pinned to the tag commit.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install Lix
+        # samueldr/lix-gha-installer-action v2026-06-15, pinned to its tag commit.
+        uses: samueldr/lix-gha-installer-action@a0fee77b2a98bb7c5c0ed7ae6d6ad4903dbdad0d
+      - name: Show evaluator version
+        run: nix --version
+      - name: Evaluate expression tests
+        run: nix --accept-flake-config eval --raw path:.#test
+      - name: Run process tests
+        run: ./tests/process/run.sh

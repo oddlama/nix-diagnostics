@@ -355,4 +355,6 @@ nix --accept-flake-config eval --raw path:.#test
 force the custom `testReport` and `test` outputs. Run the commands above when you
 actually want to know whether the tests pass. Computers remain annoyingly literal
 about this distinction. GitHub Actions runs both suites against the oldest
-supported Nix line and a current release; action revisions are commit-pinned.
+supported Nix line, a current Nix release, and current Lix. Action revisions are
+commit-pinned; the Lix lane intentionally follows the installer project's current
+stable evaluator so it catches cross-implementation drift.
