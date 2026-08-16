@@ -735,8 +735,12 @@ cascades while preserving blocked diagnostics and causal edges for inspection.
   primary/secondary distinctions and endpoint-preserving omissions.
 - Implemented: bounded suggestion applicability, location, and replacement
   previews.
+- Implemented: an isolated-process profiling harness for wide reports, deep
+  chains, shared DAGs, and source-heavy diagnostics across construction,
+  admission, validation, rendering, and guarding phases.
 - Add Quiver-aware causal summaries.
-- Profile representative large reports and tune the implemented safety limits.
+- Record comparative Nix/Lix distributions and tune limits only when measurements
+  justify it.
 
 ### D4: optional enrichment
 

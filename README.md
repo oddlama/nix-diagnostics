@@ -377,6 +377,11 @@ nix --accept-flake-config eval --raw path:.#test
 ./tests/process/run.sh
 ```
 
+Comparative evaluator profiling lives in [`benchmarks/`](./benchmarks/README.md).
+The standard-library runner uses isolated evaluator processes, warmups, repeated
+samples, `--no-eval-cache`, GNU `time`, and records wall/RSS distributions without
+creating a CI timing threshold.
+
 `nix flake check` may still be used as a structural flake check, but it does not
 force the custom `testReport` and `test` outputs. Run the commands above when you
 actually want to know whether the tests pass. Computers remain annoyingly literal
