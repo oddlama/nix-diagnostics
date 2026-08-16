@@ -229,6 +229,14 @@ protocol diagnostic rather than silently disappearing.
 Only diagnostics reachable from `report.roots` through cause or related edges are
 active; unreachable registry entries neither block nor render.
 
+`guard` is not an exception catcher for its payload. If otherwise unstructured
+code throws after a clean report, its native Nix error remains visible.
+`builtins.tryEval` cannot recover that error's message or trace and does not catch
+every evaluator failure, so automatically converting arbitrary throws into rich
+reports is not possible in pure Nix. Use explicit diagnostics for expected
+failures and `builtins.addErrorContext` when an uncaught native error only needs
+additional operation context.
+
 ### Admit and combine reports
 
 A decoded protocol value from another process or library should enter through
