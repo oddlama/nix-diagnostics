@@ -1,13 +1,13 @@
 # Standalone Nix diagnostics design
 
-> Status: initial D0/D1 implementation is present in the extraction-ready
-> `nix-diagnostics/` flake. It was informed by miette 7.6.0 at revision
-> `e853bbf9bc78bbe0b225995de54a3108d77dcaf8`. The library is Quiver-unaware and
-> independently importable. Quiver-specific subjects, provenance, and `blockedBy`
-> semantics remain adapters/extensions over this base. The implementation now has
-> positional local IDs, deterministic collision rewriting, graph validation, and
-> bounded renderer fallbacks. More advanced overlapping-label layouts and process
-> isolation tests remain in progress.
+> Status: D0/D1 and the initial safety hardening are implemented in the
+> standalone `nix-diagnostics` repository. The design was informed by miette 7.6.0
+> at revision `e853bbf9bc78bbe0b225995de54a3108d77dcaf8`. The library is
+> Quiver-unaware and independently importable; Quiver-specific subjects,
+> provenance, and `blockedBy` semantics remain adapters/extensions over this base.
+> Foreign admission, graph inspection, source authority, rendering work/output,
+> and process behavior are bounded and tested. More advanced overlapping-label
+> layouts remain future work.
 
 ## 1. Objective
 
@@ -38,10 +38,10 @@ Desired properties:
 - Can guard a lazy checked value by throwing one rendered accumulated error, and
   can emit rendered warnings through Nix itself.
 
-The implementation lives in the independently evaluable `nix-diagnostics/`
-subflake. It is Quiver's only flake input, has no inputs of its own, and does not
-import other Quiver implementation modules. Its directory can therefore become a
-standalone repository without rearranging source or tests.
+The implementation is an independently evaluable standalone flake. It is
+Quiver's only product input, has no inputs of its own, and does not import Quiver
+implementation modules. Quiver pins the upstream repository and uses an ephemeral
+local input override while developing both projects together.
 
 ## 2. Lessons from miette
 
@@ -684,23 +684,24 @@ cascades while preserving blocked diagnostics and causal edges for inspection.
 
 ## 9. Implementation slices
 
-### D0: protocol spike
+### D0: protocol spike (implemented)
 
 - Finalize normalized diagnostic/source/span/report data shapes.
 - Implement smart constructors and normalization.
 - Implement report graph validation and combination.
 - Prove no successful payload is forced merely to collect diagnostics.
 
-### D1: source and direct Nix rendering
+### D1: source and direct Nix rendering (implemented)
 
 - Inline and file source descriptors.
 - `unsafeGetAttrPos` point helper.
 - Byte and line/column span validation.
 - Deterministic Unicode, ASCII, narrated, and compact profiles.
 - Checked-value guard using `throw` and warning emission through `builtins.warn`.
-- Source limits and graceful degradation.
-- Golden tests for labels, multiple sources, causes, related errors, malformed
-  spans, thrown output, and warnings.
+- Bounded foreign admission, source/rendering limits, and graceful degradation.
+- Structured edits, source hashes, and stale-source checks.
+- Expression and process tests for labels, multiple sources, causes, related
+  errors, malformed spans, thrown output, and warnings.
 
 ### D2: accumulating validation integration
 
@@ -714,16 +715,15 @@ cascades while preserving blocked diagnostics and causal edges for inspection.
 - Merge straightforward overlapping context windows.
 - Improve same-line and multi-line label layouts.
 - Suggestion previews and Quiver-aware causal summaries.
-- Rendering cost and large-report limits.
+- Profile representative large reports and tune the implemented safety limits.
 
 ### D4: optional enrichment
 
-- Structured edits and stale-source checking.
 - Optional `rnix` source range enrichment.
 - Optional external color/syntax-highlight renderer if useful.
 
-D0 and D1 should precede the Quiver walking skeleton. D2 immediately exercises
-the renderer through real admission failures. D3 can evolve alongside Quiver;
+D0 and D1 now precede the Quiver walking skeleton. D2 next exercises the renderer
+through real admission failures. D3 can evolve alongside Quiver;
 readable direct Nix errors do not wait for optional process tooling.
 
 ## 10. Remaining questions
@@ -735,13 +735,12 @@ is validated at closed boundaries rather than during partial assembly.
 
 Remaining questions are:
 
-1. Exact standalone library/package name.
-2. Stable Quiver producer-assigned ID conventions.
-3. Whether file sources should optionally embed bounded content in portable test
+1. Stable Quiver producer-assigned ID conventions.
+2. Whether file sources should optionally embed bounded content in portable test
    reports rather than remain lazy origins.
-4. Whether `help` should gain structured records after version 1.
-5. Whether context frames remain lightweight records or eventually become
+3. Whether `help` should gain structured records after version 1.
+4. Whether context frames remain lightweight records or eventually become
    diagnostics/labels.
-6. The clearest merged layout for overlapping and multi-line labels.
-7. Whether observed workloads require changing default output limits or
-   warning/advice policy.
+5. The clearest merged layout for overlapping and multi-line labels.
+6. Whether observed workloads require changing default admission, graph, output,
+   or warning/advice policy.
