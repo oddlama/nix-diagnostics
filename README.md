@@ -23,7 +23,8 @@ wrong"` can only carry a project so far.
 - 📍 **Multiple labeled sources per diagnostic**, using byte spans or Nix-style
   line and column positions
 - 🌳 **Causes and related diagnostics** represented as a validated graph
-- 🖨️ **Unicode, ASCII, narrated, and compact rendering** implemented in pure Nix
+- 🖨️ **ANSI-color, Unicode, ASCII, narrated, and compact rendering** implemented
+  in pure Nix
 - 🧺 **Accumulated errors and warnings** with a lazy checked-value guard
 - 🔒 **Location-only sources** which do not serialize sensitive content or hashes
 - ❄️ **No dependencies except Nix builtins**
@@ -78,6 +79,19 @@ nix eval \
 ```
 
 Pipe operators are only required for the pipeline style used in the examples.
+
+### Run the showcase
+
+For a quick tour of colored multi-source labels, causes, warnings, advice,
+multiline spans, help, notes, and suggestions:
+
+```sh
+nix run github:oddlama/nix-diagnostics#showcase
+```
+
+The showcase deliberately emits ANSI color and assumes a 120-column terminal.
+Library renderers never guess terminal capabilities; normal machine-facing and
+checked-value output remains colorless unless color is explicitly requested.
 
 ### Create a diagnostic
 
@@ -249,30 +263,35 @@ inspection = d.report.validate report;
 ```
 
 `d.report.withValidation report` returns the report with those protocol issues
-added as ordinary root diagnostics. Foreign admission is bounded before deep
-normalization; oversized registries, field collections, strings, embedded
-sources, or suggestion edits become one `diagnostics::report-limit` error.
-JSON-safe extension admission separately limits depth, total nodes, collection
-width, and string bytes. Graph validation has hard limits for active entries,
-edges, causal depth, and findings; exceeding one produces a blocking
-`diagnostics::graph-limit` issue.
+added as ordinary root diagnostics. Foreign admission uses generous ceilings
+before deep normalization to stop mechanically generated/pathological structures,
+not ordinary large reports. Oversized registries, field collections, strings,
+embedded sources, or suggestion edits become one `diagnostics::report-limit`
+error. JSON-safe extension admission separately limits depth, total nodes,
+collection width, and string bytes. Graph limits protect recursive traversal and
+issue explosion; renderer limits separately protect terminals and logs. The
+exported `report.admissionLimits`, `report.extensionLimits`, and
+`report.graphLimits` make all three structural policies inspectable.
 
 ### Choose a renderer
 
 ```nix
-d.render.default report   # Unicode source excerpts
-d.render.ascii report     # Stable ASCII source excerpts
-d.render.narrated report  # Linear, screen-reader-friendly wording
-d.render.compact report   # Short source-free summaries
+d.render.default report    # Unicode source excerpts, no color or file reads
+d.render.ansi report       # Explicit ANSI color, 120 columns by default
+d.render.ascii report      # Stable ASCII source excerpts
+d.render.narrated report   # Linear, screen-reader-friendly wording
+d.render.compact report    # Short source-free summaries
+d.render.files report      # Trusted declared paths, no color
+d.render.ansiFiles report  # Trusted declared paths plus ANSI color
 d.render.custom {
+  color = "ansi";                 # ansi | never
+  width = 120;                    # deterministic, never autodetected
   contextLines = 2;
-  maxDiagnostics = 50;
-  maxRenderedDiagnostics = 200; # roots plus nested relations
-  maxOutputBytes = 262144;       # one budget across the complete rendering
-  maxLabelsPerDiagnostic = 20;
-  maxSourceLines = 20;
-  maxLineBytes = 300;
-  maxTextBytes = 2048;
+  maxDiagnostics = 100;
+  maxRenderedDiagnostics = 500;  # roots plus nested relations
+  maxOutputBytes = 1048576;       # one budget across the complete rendering
+  maxLabelsPerDiagnostic = 64;
+  maxSourceLines = 24;
   sourceLoading = "declared-files"; # explicit authority to read declared paths
 } report
 ```
@@ -286,14 +305,14 @@ against available source contents; a partially out-of-bounds span degrades to it
 location rather than drawing a misleading underline. Single-line fields and excerpts neutralize terminal and
 directional control characters. Byte limits never split UTF-8: oversized ASCII is
 clipped, while a non-ASCII field or source line which cannot be clipped safely is
-replaced with an explicit bounded omission. Rendering is deterministic and
-deliberately avoids terminal detection, ANSI color, and guesses about display
-width. The default
-profile renders embedded content only, so foreign reports cannot grant themselves
+replaced with an explicit bounded omission. Rendering is deterministic and never
+autodetects terminal width or color support. ANSI styling is an explicit option;
+the default profile remains stable and colorless. The default profile renders
+embedded content only, so foreign reports cannot grant themselves
 filesystem read authority. Each selected source is loaded and split into lines at
-most once per rendering invocation. Trusted callers may opt into `declared-files` through
-`render.custom`, `render.forThrowWith`, `render.forWarningWith`, or
-`guard.renderOptions`. Optional presentation tooling can always be added later
+most once per rendering invocation. Trusted callers may use the `files` profiles
+or opt into `declared-files` through `render.custom`, `render.forThrowWith`,
+`render.forWarningWith`, or `guard.renderOptions`. Optional presentation tooling can always be added later
 without changing the report protocol.
 
 ## Main API
@@ -309,11 +328,11 @@ The current public surface is grouped into a few small namespaces:
 - `context.make`
 - `suggestion.make` and `suggestion.edit`
 - `report.make`, `report.fromList`, `report.fromWire`, `report.combine`, and graph
-  validation helpers; `report.admissionLimits` and `report.graphLimits` expose
-  the two safety envelopes
-- `render.default`, `render.ascii`, `render.narrated`, `render.compact`, and
-  `render.custom`, plus configurable `render.forThrowWith` and
-  `render.forWarningWith`
+  validation helpers; `report.admissionLimits`, `report.extensionLimits`, and
+  `report.graphLimits` expose the structural safety envelopes
+- `render.default`, `render.ansi`, `render.ascii`, `render.narrated`,
+  `render.compact`, `render.files`, `render.ansiFiles`, and `render.custom`, plus
+  configurable `render.forThrowWith` and `render.forWarningWith`
 - `guard`, with optional `renderOptions`
 
 Normalized reports use the format name `nix-diagnostics`, currently at protocol

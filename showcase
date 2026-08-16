@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+printf 'nix-diagnostics showcase (ANSI color, 120 columns)\n\n'
+exec nix eval --impure --raw --expr "
+  let
+    diagnostics = import $root/src;
+    report = import $root/examples/showcase.nix { inherit diagnostics; };
+  in
+  diagnostics.render.ansi report + \"\\n\"
+"
