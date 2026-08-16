@@ -6,8 +6,8 @@
 > Quiver-unaware and independently importable; Quiver-specific subjects,
 > provenance, and `blockedBy` semantics remain adapters/extensions over this base.
 > Foreign admission, graph inspection, source authority, rendering work/output,
-> and process behavior are bounded and tested. More advanced overlapping-label
-> layouts remain future work.
+> and process behavior are bounded and tested. Straightforward overlapping and
+> multiline labels now share source windows with deterministic span rails.
 
 ## 1. Objective
 
@@ -100,11 +100,11 @@ Miette's graphical renderer handles:
 - causes and related diagnostics
 - screen-reader-oriented narrated output
 
-This is roughly a renderer subsystem, not a formatting helper. Quiver should not
-copy it line-for-line, but a carefully scoped source renderer is feasible in pure
-Nix and is now required before the semantic evaluator grows. It can render each
-source group independently and choose deterministic behavior instead of solving
-every overlapping-gutter and terminal-detection problem initially.
+This is roughly a renderer subsystem, not a formatting helper. Quiver does not
+copy it line-for-line. The pure-Nix renderer groups labels by source, merges
+straightforward overlapping windows, and assigns deterministic span rails while
+retaining conservative fallbacks for layouts it cannot present safely. It still
+does not attempt terminal detection or perfect Unicode display-width handling.
 
 ### 2.5 Miette assumptions which do not fit directly
 
@@ -584,17 +584,23 @@ A useful renderer is feasible with builtins:
 2. Read embedded content or an allowed file/store path with `builtins.readFile`.
 3. Split and cache source lines once per source in a shared lazy attrset.
 4. Convert known line/column points or byte spans into source line ranges.
-5. Group labels by source and overlapping context windows where practical.
-6. Render numbered source lines, a caret/underline row, and label text.
-7. Render additional source groups as additional snippets under the same
-   diagnostic.
-8. Traverse causes and related diagnostics with visited/depth guards.
-9. Append notes, help, URLs, and structured suggestion summaries.
+5. Group labels by source and merge overlapping or adjacent context windows when
+   the configured source-line budget permits it.
+6. Sort labels by location, allocate bounded deterministic rails, and distinguish
+   primary spans with heavy rails/underlines from secondary spans with light ones.
+7. Treat end coordinates as exclusive, preserve both endpoints of long multiline
+   spans, and state how many interior/context lines were omitted.
+8. Conservatively fall back to separate snippets for invalid spans, restricted
+   snippets, or start lines whose horizontal clipping would make merged markers
+   ambiguous.
+9. Render additional source groups/windows under the same diagnostic, then
+   traverse causes and related diagnostics with visited/depth guards.
+10. Append notes, help, URLs, and structured suggestion summaries.
 
-The initial implementation may render overlapping labels as separate snippets
-instead of reproducing miette's crossing multi-line gutters. This is more verbose
-but unambiguous. It should later merge straightforward same-source contexts once
-basic output is correct.
+Rail batches are bounded so an unusually label-dense window cannot consume the
+entire configured terminal width. The layout is intentionally deterministic
+rather than globally optimal; it does not try to minimize crossing rails as a
+full terminal UI would.
 
 Source content is read only from normalized source descriptors and only when
 source/label snippet policy allows it. The default renderer and guard admit only
@@ -632,9 +638,11 @@ Unicode is preferable to discarding the source location entirely.
 Golden tests should cover:
 
 - zero-length points
-- single and several labels on one line
-- separate snippets for overlapping labels
-- multi-line ranges
+- single and overlapping labels on one line
+- merged nearby windows and separate distant windows
+- nested and crossing multi-line ranges, including exclusive ends
+- long ranges whose interior is omitted while both endpoints remain visible
+- primary/secondary rail distinctions in Unicode, ASCII, and ANSI profiles
 - several source files in one diagnostic
 - CRLF and blank final lines
 - tabs
@@ -718,11 +726,12 @@ cascades while preserving blocked diagnostics and causal edges for inspection.
 - Blocked results retain cause IDs.
 - Primitive Quiver types use this path for admission errors.
 
-### D3: advanced pure-Nix rendering
+### D3: advanced pure-Nix rendering (in progress)
 
-- Merge straightforward overlapping context windows.
-- Improve same-line and multi-line label layouts.
-- Suggestion previews and Quiver-aware causal summaries.
+- Implemented: merged straightforward overlapping context windows.
+- Implemented: deterministic same-line, nested, and multi-line span rails with
+  primary/secondary distinctions and endpoint-preserving omissions.
+- Add suggestion previews and Quiver-aware causal summaries.
 - Profile representative large reports and tune the implemented safety limits.
 
 ### D4: optional enrichment
@@ -749,6 +758,7 @@ Remaining questions are:
 3. Whether `help` should gain structured records after version 1.
 4. Whether context frames remain lightweight records or eventually become
    diagnostics/labels.
-5. The clearest merged layout for overlapping and multi-line labels.
+5. Whether later workloads need globally optimized crossing-rail layouts rather
+   than the current deterministic bounded layout.
 6. Whether observed workloads require changing default admission, graph, output,
    or warning/advice policy.

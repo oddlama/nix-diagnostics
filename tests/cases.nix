@@ -6,6 +6,8 @@ let
   showcaseRendered = d.render.ansi showcaseReport;
 
   contains = needle: value: builtins.replaceStrings [ needle ] [ "" ] value != value;
+  countMatches =
+    pattern: value: builtins.length (builtins.filter builtins.isList (builtins.split pattern value));
 
   source = d.source.inline {
     name = "config.nix";
@@ -512,6 +514,137 @@ let
   ];
   longLineRendered = d.render.custom { maxLineBytes = 40; } longLineReport;
   narrowWidthRendered = d.render.custom { width = 40; } longLineReport;
+
+  overlappingSource = d.source.inline {
+    name = "overlap.nix";
+    content = ''
+      service = {
+        executor = badProvider;
+        target = "production";
+      };
+    '';
+  };
+  overlappingReport = d.report.fromList [
+    (d.error {
+      code = "test.overlapping-labels";
+      message = "several declarations overlap";
+      labels = [
+        (d.label.primary {
+          source = overlappingSource;
+          span = d.span.range {
+            start = {
+              line = 2;
+              column = 3;
+            };
+            end = {
+              line = 2;
+              column = 18;
+            };
+          };
+          message = "complete assignment";
+        })
+        (d.label.secondary {
+          source = overlappingSource;
+          span = d.span.range {
+            start = {
+              line = 2;
+              column = 14;
+            };
+            end = {
+              line = 2;
+              column = 25;
+            };
+          };
+          message = "invalid provider";
+        })
+        (d.label.secondary {
+          source = overlappingSource;
+          span = d.span.range {
+            start = {
+              line = 3;
+              column = 12;
+            };
+            end = {
+              line = 3;
+              column = 24;
+            };
+          };
+          message = "affected target";
+        })
+      ];
+    })
+  ];
+  overlappingRendered = d.render.default overlappingReport;
+
+  multilineSource = d.source.inline {
+    name = "multiline.nix";
+    content = ''
+      alpha = true;
+      block = {
+        one = 1;
+        two = 2;
+      };
+      omega = true;
+    '';
+  };
+  multilineReport = d.report.fromList [
+    (d.error {
+      code = "test.multiline-label";
+      message = "a complete block is invalid";
+      labels = [
+        (d.label.primary {
+          source = multilineSource;
+          span = d.span.range {
+            start = {
+              line = 2;
+              column = 1;
+            };
+            end = {
+              line = 6;
+              column = 1;
+            };
+          };
+          message = "invalid block";
+        })
+      ];
+    })
+  ];
+  multilineRendered = d.render.default multilineReport;
+  multilineAsciiRendered = d.render.ascii multilineReport;
+
+  longMultilineSource = d.source.inline {
+    name = "long-multiline.txt";
+    content = builtins.concatStringsSep "\n" (
+      builtins.genList (index: "row ${toString (index + 1)}") 40
+    );
+  };
+  longMultilineReport = d.report.fromList [
+    (d.error {
+      code = "test.long-multiline";
+      message = "a long range is invalid";
+      labels = [
+        (d.label.primary {
+          source = longMultilineSource;
+          span = d.span.range {
+            start = {
+              line = 2;
+              column = 1;
+            };
+            end = {
+              line = 40;
+              column = 1;
+            };
+          };
+          message = "long range";
+        })
+      ];
+    })
+  ];
+  longMultilineRendered = d.render.custom {
+    contextLines = 10;
+    maxSourceLines = 4;
+  } longMultilineReport;
+
   ansiRendered = d.render.ansi ambiguousReport;
   invalidColorRendered = d.render.custom { color = "sparkles"; } ambiguousReport;
 
@@ -1334,6 +1467,42 @@ in
       builtins.stringLength longLineRendered < 500
       && contains "..." longLineRendered
       && contains "target" longLineRendered;
+  }
+  {
+    name = "overlapping labels share one source window";
+    ok =
+      countMatches "overlap.nix" overlappingRendered == 1
+      && countMatches "executor = badProvider;" overlappingRendered == 1
+      && contains "complete assignment" overlappingRendered
+      && contains "invalid provider" overlappingRendered
+      && contains "affected target" overlappingRendered
+      && contains "━" overlappingRendered
+      && contains "─" overlappingRendered;
+  }
+  {
+    name = "multiline labels render start, continuation, and exclusive end";
+    ok =
+      contains "(spans lines 2–5)" multilineRendered
+      && contains "2 │ ┏" multilineRendered
+      && contains "3 │ ┃" multilineRendered
+      && contains "5 │ ┗" multilineRendered
+      && !contains "spans lines 2–6" multilineRendered;
+  }
+  {
+    name = "multiline rails have an ASCII rendering";
+    ok =
+      contains "(spans lines 2–5)" multilineAsciiRendered
+      && contains "2 | !" multilineAsciiRendered
+      && contains "3 | !" multilineAsciiRendered
+      && contains "5 | !" multilineAsciiRendered;
+  }
+  {
+    name = "long multiline spans retain both endpoints under source limits";
+    ok =
+      contains "2 │ ┏ row 2" longMultilineRendered
+      && contains "39 │ ┗ row 39" longMultilineRendered
+      && contains "34 source lines omitted" longMultilineRendered
+      && !contains "row 20" longMultilineRendered;
   }
   {
     name = "per-diagnostic collection limits report omissions";

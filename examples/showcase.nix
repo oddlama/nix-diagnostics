@@ -80,6 +80,20 @@ let
         };
         message = "this deployment depends on a valid listener plan";
       })
+      (d.label.secondary {
+        source = deployment;
+        span = d.span.range {
+          start = {
+            line = 4;
+            column = 3;
+          };
+          end = {
+            line = 8;
+            column = 1;
+          };
+        };
+        message = "the generated health probe is blocked too";
+      })
     ];
     help = [ "resolve the listener conflict, then evaluate again" ];
   };

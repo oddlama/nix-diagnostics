@@ -82,8 +82,8 @@ Pipe operators are only required for the pipeline style used in the examples.
 
 ### Run the showcase
 
-For a quick tour of colored multi-source labels, causes, warnings, advice,
-multiline spans, help, notes, and suggestions:
+For a quick tour of colored multi-source labels, overlapping and nested
+multiline spans, causes, warnings, advice, help, notes, and suggestions:
 
 ```sh
 nix run github:oddlama/nix-diagnostics#showcase
@@ -298,11 +298,15 @@ d.render.custom {
 
 Rendering options are normalized and clamped to hard safety ceilings. One global
 byte budget is consumed across roots, nested relations, and their formatting, in
-addition to the global diagnostic-count budget. Collection
-and source-window truncation is explicit, and the labeled line remains visible
-even under tight limits. Start and exclusive-end coordinates are both checked
-against available source contents; a partially out-of-bounds span degrades to its
-location rather than drawing a misleading underline. Single-line fields and excerpts neutralize terminal and
+addition to the global diagnostic-count budget. Collection and source-window truncation is explicit. Labels from the same source
+share overlapping or adjacent windows, with heavy primary and light secondary
+rails for same-line, nested, and multiline spans. Long multiline spans retain
+both endpoints and explicitly omit their interior when necessary. Rail batches
+are bounded, and layouts whose horizontal clipping would make merged markers
+ambiguous conservatively fall back to separate snippets. Start and exclusive-end
+coordinates are both checked against available source contents; a partially
+out-of-bounds span degrades to its location rather than drawing a misleading
+underline. Single-line fields and excerpts neutralize terminal and
 directional control characters. Byte limits never split UTF-8: oversized ASCII is
 clipped, while a non-ASCII field or source line which cannot be clipped safely is
 replaced with an explicit bounded omission. Rendering is deterministic and never

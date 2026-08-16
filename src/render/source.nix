@@ -3,6 +3,14 @@ let
   ansi = import ./ansi.nix;
   data = import ./source-data.nix { inherit internal; };
   text = import ./source-text.nix { inherit internal; };
+  layout = import ./source-layout.nix {
+    inherit
+      ansi
+      data
+      internal
+      text
+      ;
+  };
   inherit (data)
     load
     resolveSpan
@@ -257,7 +265,86 @@ let
       renderCompact arguments
     else
       renderGraphical arguments;
+
+  renderMany =
+    {
+      report,
+      labels,
+      options,
+      loadedSources ? { },
+    }:
+    let
+      renderOne =
+        label:
+        let
+          attempted = internal.forceTry (render {
+            inherit
+              label
+              loadedSources
+              options
+              report
+              ;
+          });
+        in
+        if attempted.success then attempted.value else "  --> <source>\n     = label rendering unavailable";
+      grouped =
+        builtins.foldl'
+          (
+            state: label:
+            let
+              safeLabel = internal.safeAttrs { } label;
+              sourceId = internal.safeString "<missing-source>" (safeLabel.source or "<missing-source>");
+            in
+            if builtins.hasAttr sourceId state.bySource then
+              state
+              // {
+                bySource = state.bySource // {
+                  "${sourceId}" = state.bySource.${sourceId} ++ [ label ];
+                };
+              }
+            else
+              {
+                order = state.order ++ [ sourceId ];
+                bySource = state.bySource // {
+                  "${sourceId}" = [ label ];
+                };
+              }
+          )
+          {
+            order = [ ];
+            bySource = { };
+          }
+          labels;
+      renderGroup =
+        sourceId:
+        let
+          sourceLabels = grouped.bySource.${sourceId};
+          attempted = internal.forceTry (
+            layout.render {
+              inherit
+                loadedSources
+                options
+                report
+                ;
+              labels = sourceLabels;
+            }
+          );
+        in
+        if attempted.success && attempted.value != null then
+          [ attempted.value ]
+        else
+          builtins.map renderOne sourceLabels;
+    in
+    if options.mode != "graphical" || !options.snippets then
+      builtins.map renderOne labels
+    else
+      internal.concatMap renderGroup grouped.order;
 in
 {
-  inherit load render resolveSpan;
+  inherit
+    load
+    render
+    renderMany
+    resolveSpan
+    ;
 }

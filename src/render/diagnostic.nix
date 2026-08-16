@@ -133,18 +133,28 @@ let
           "${id}" = true;
         };
         boundedLabels = bound options.maxLabelsPerDiagnostic (diagnostic.labels or [ ]);
-        labels = builtins.map (
-          value:
-          let
-            attempted = internal.forceTry (
-              sourceRenderer.render {
-                inherit report options loadedSources;
-                label = value;
-              }
-            );
-          in
-          if attempted.success then attempted.value else "  --> <source>\n     = label rendering unavailable"
-        ) boundedLabels.selected;
+        renderedLabels = internal.forceTry (
+          sourceRenderer.renderMany {
+            inherit report options loadedSources;
+            labels = boundedLabels.selected;
+          }
+        );
+        labels =
+          if renderedLabels.success then
+            renderedLabels.value
+          else
+            builtins.map (
+              value:
+              let
+                attempted = internal.forceTry (
+                  sourceRenderer.render {
+                    inherit report options loadedSources;
+                    label = value;
+                  }
+                );
+              in
+              if attempted.success then attempted.value else "  --> <source>\n     = label rendering unavailable"
+            ) boundedLabels.selected;
         boundedNotes = bound options.maxNotesPerDiagnostic (diagnostic.notes or [ ]);
         notes = builtins.map (renderText options "note") boundedNotes.selected;
         boundedHelp = bound options.maxHelpPerDiagnostic (diagnostic.help or [ ]);
