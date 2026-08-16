@@ -101,7 +101,7 @@ let
     if phase == "construct" then
       report
     else if phase == "admit" then
-      d.report.fromWire report
+      d.report.fromValue report
     else if phase == "validate" then
       d.report.validate report
     else if phase == "compact" then

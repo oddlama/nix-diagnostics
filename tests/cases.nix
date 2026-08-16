@@ -39,6 +39,8 @@ let
     |> d.diagnostic.withHelp "bind one explicitly";
 
   ambiguousReport = d.report.fromList [ ambiguous ];
+  ambiguousJSON = d.report.toJSON ambiguousReport;
+  admittedJSONReport = d.report.fromJSON ambiguousJSON;
 
   expectedDefault = builtins.concatStringsSep "\n" [
     "error[provider.ambiguous]: multiple providers match executor"
@@ -171,11 +173,11 @@ let
       )
     )
   ];
-  defaultFileRendered = d.render.default (d.report.fromWire policyFileReport);
+  defaultFileRendered = d.render.default (d.report.fromValue policyFileReport);
   declaredFileRendered = d.render.custom {
     sourceLoading = "declared-files";
-  } (d.report.fromWire policyFileReport);
-  trustedFileProfileRendered = d.render.files (d.report.fromWire policyFileReport);
+  } (d.report.fromValue policyFileReport);
+  trustedFileProfileRendered = d.render.files (d.report.fromValue policyFileReport);
   guardedFileReport = builtins.tryEval (
     d.guard {
       report = policyFileReport;
@@ -784,8 +786,8 @@ let
     diagnostics = { };
     roots = [ ];
   };
-  unsupportedVersionReport = d.report.fromWire unsupportedVersionWire;
-  admissionLimitedReport = d.report.fromWire {
+  unsupportedVersionReport = d.report.fromValue unsupportedVersionWire;
+  admissionLimitedReport = d.report.fromValue {
     format = "nix-diagnostics";
     version = 1;
     sources = { };
@@ -802,7 +804,7 @@ let
   };
   thrownTopLevelWire = builtins.tryEval (
     builtins.toJSON (
-      d.report.fromWire {
+      d.report.fromValue {
         format = "nix-diagnostics";
         version = 1;
         sources = throw "source registry failed";
@@ -1619,19 +1621,23 @@ in
   {
     name = "foreign reports normalize malformed diagnostic entries";
     ok =
-      builtins.isString (builtins.toJSON (d.report.fromWire malformedReport))
+      builtins.isString (builtins.toJSON (d.report.fromValue malformedReport))
       && contains "[diagnostics::invalid-diagnostic]" (d.render.safeDefault malformedReport)
       && contains "diagnostic `bad` is malformed" (d.render.safeDefault malformedReport);
   }
   {
-    name = "wire admission rejects unsupported protocol versions explicitly";
+    name = "JSON helpers serialize and admit protocol reports";
+    ok = d.report.isValue admittedJSONReport && d.report.toJSON admittedJSONReport == ambiguousJSON;
+  }
+  {
+    name = "value admission rejects unsupported protocol versions explicitly";
     ok =
       contains "[diagnostics::unsupported-version]" (d.render.compact unsupportedVersionReport)
       && unsupportedVersionReport.diagnostics."diagnostic-0".data.diagnostics.observed == 99;
   }
   {
     name = "wire shape checks are cheap and version aware";
-    ok = d.report.isWire ambiguousReport && !d.report.isWire unsupportedVersionWire;
+    ok = d.report.isValue ambiguousReport && !d.report.isValue unsupportedVersionWire;
   }
   {
     name = "foreign report admission stops at structural limits";
@@ -1744,7 +1750,7 @@ in
   {
     name = "collision rewriting preserves the report-local ID bound";
     ok =
-      d.report.isWire maximumIdCombined
+      d.report.isValue maximumIdCombined
       && builtins.all (id: builtins.stringLength id <= 256) (
         builtins.attrNames maximumIdCombined.diagnostics
       );
@@ -1752,7 +1758,7 @@ in
   {
     name = "native source registry keys normalize to valid IDs";
     ok =
-      d.report.isWire normalizedSourceKeyReport
+      d.report.isValue normalizedSourceKeyReport
       && builtins.all (id: builtins.stringLength id <= 256) (
         builtins.attrNames normalizedSourceKeyReport.sources
       );
@@ -1762,7 +1768,7 @@ in
     ok =
       let
         oversized = builtins.concatStringsSep "" (builtins.genList (_: "x") 300);
-        admitted = d.report.fromWire {
+        admitted = d.report.fromValue {
           format = "nix-diagnostics";
           version = 1;
           sources = { };
@@ -1890,13 +1896,13 @@ in
   {
     name = "native labels accept explicitly registered source IDs";
     ok =
-      d.report.isWire explicitSourceIdReport
+      d.report.isValue explicitSourceIdReport
       && contains "first = bad;" (d.render.default explicitSourceIdReport);
   }
   {
     name = "structured contexts register and serialize source references";
     ok =
-      d.report.isWire structuredContextReport
+      d.report.isValue structuredContextReport
       && builtins.hasAttr firstSource.id structuredContextReport.sources
       && builtins.hasAttr secondSource.id structuredContextReport.sources
       &&

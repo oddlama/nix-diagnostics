@@ -1,7 +1,7 @@
 { diagnostics }:
 let
   root = builtins.toPath (builtins.getEnv "NIX_DIAGNOSTICS_ROOT");
-  report = diagnostics.report.fromWire {
+  report = diagnostics.report.fromValue {
     format = "nix-diagnostics";
     version = 1;
     sources.fixture = {

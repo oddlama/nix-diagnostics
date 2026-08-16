@@ -172,9 +172,11 @@ let
       ;
   };
   inherit (wire)
-    fromWire
+    fromJSON
+    fromValue
     invalidWireReport
-    isWire
+    isValue
+    jsonLimits
     ;
 
   normalize =
@@ -197,7 +199,9 @@ let
     else if nativeDiagnostics.success && builtins.isList nativeDiagnostics.value then
       make attempted.value
     else
-      fromWire attempted.value;
+      fromValue attempted.value;
+
+  toJSON = value: builtins.toJSON (normalize value);
 
   graph = import ./report/graph.nix {
     inherit
@@ -323,17 +327,20 @@ in
     diagnosticIds
     errors
     format
+    fromJSON
     fromList
-    fromWire
+    fromValue
     graphLimits
     hasErrors
     hasWarnings
     idsBySeverity
-    isWire
+    isValue
+    jsonLimits
     make
     normalize
     reachableIds
     rootIdsBySeverity
+    toJSON
     validate
     validationReport
     version

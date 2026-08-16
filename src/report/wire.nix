@@ -111,7 +111,7 @@ let
     in
     attrs != null && hasAdmittedWireShape attrs inspection;
 
-  fromWire =
+  fromValue =
     value:
     let
       attempted = builtins.tryEval value;
@@ -169,14 +169,46 @@ let
         roots = internal.unique (internal.idsOnly inspection.values.roots);
       };
 
-  isWire = hasWireShape;
+  isValue = hasWireShape;
+
+  jsonLimits.maxBytes = 67108864;
+
+  fromJSON =
+    value:
+    let
+      attemptedText = builtins.tryEval value;
+      text =
+        if attemptedText.success && builtins.isString attemptedText.value then
+          attemptedText.value
+        else
+          null;
+    in
+    if text == null then
+      invalidWireReport {
+        code = "diagnostics::invalid-json";
+        message = "diagnostic report JSON must be a string";
+        data.kind = "invalid-json";
+      }
+    else if builtins.stringLength text > jsonLimits.maxBytes then
+      invalidWireReport {
+        code = "diagnostics::report-limit";
+        message = "diagnostic report JSON exceeds the input byte limit";
+        data = {
+          kind = "report-limit";
+          inherit jsonLimits;
+        };
+      }
+    else
+      fromValue (builtins.fromJSON text);
 
 in
 {
   inherit
-    fromWire
+    fromJSON
+    fromValue
     hasWireShape
     invalidWireReport
-    isWire
+    isValue
+    jsonLimits
     ;
 }
