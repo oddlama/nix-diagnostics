@@ -286,7 +286,8 @@ replaced with an explicit bounded omission. Rendering is deterministic and
 deliberately avoids terminal detection, ANSI color, and guesses about display
 width. The default
 profile renders embedded content only, so foreign reports cannot grant themselves
-filesystem read authority. Trusted callers may opt into `declared-files` through
+filesystem read authority. Each selected source is loaded and split into lines at
+most once per rendering invocation. Trusted callers may opt into `declared-files` through
 `render.custom`, `render.forThrowWith`, `render.forWarningWith`, or
 `guard.renderOptions`. Optional presentation tooling can always be added later
 without changing the report protocol.

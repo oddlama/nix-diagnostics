@@ -46,35 +46,35 @@ let
           "declared-files";
       contextLines = boundedInt 0 100 base.contextLines (raw.contextLines or base.contextLines);
       tabWidth = boundedInt 1 16 base.tabWidth (raw.tabWidth or base.tabWidth);
-      maxDiagnostics = boundedInt 1 1000 base.maxDiagnostics (raw.maxDiagnostics or base.maxDiagnostics);
-      maxRenderedDiagnostics = boundedInt 1 10000 base.maxRenderedDiagnostics (
+      maxDiagnostics = boundedInt 1 200 base.maxDiagnostics (raw.maxDiagnostics or base.maxDiagnostics);
+      maxRenderedDiagnostics = boundedInt 1 500 base.maxRenderedDiagnostics (
         raw.maxRenderedDiagnostics or base.maxRenderedDiagnostics
       );
-      maxRelatedDepth = boundedInt 0 100 base.maxRelatedDepth (
+      maxRelatedDepth = boundedInt 0 32 base.maxRelatedDepth (
         raw.maxRelatedDepth or base.maxRelatedDepth
       );
-      maxLabelsPerDiagnostic = boundedInt 0 1000 base.maxLabelsPerDiagnostic (
+      maxLabelsPerDiagnostic = boundedInt 0 64 base.maxLabelsPerDiagnostic (
         raw.maxLabelsPerDiagnostic or base.maxLabelsPerDiagnostic
       );
-      maxRelationsPerDiagnostic = boundedInt 0 1000 base.maxRelationsPerDiagnostic (
+      maxRelationsPerDiagnostic = boundedInt 0 128 base.maxRelationsPerDiagnostic (
         raw.maxRelationsPerDiagnostic or base.maxRelationsPerDiagnostic
       );
-      maxNotesPerDiagnostic = boundedInt 0 1000 base.maxNotesPerDiagnostic (
+      maxNotesPerDiagnostic = boundedInt 0 128 base.maxNotesPerDiagnostic (
         raw.maxNotesPerDiagnostic or base.maxNotesPerDiagnostic
       );
-      maxHelpPerDiagnostic = boundedInt 0 1000 base.maxHelpPerDiagnostic (
+      maxHelpPerDiagnostic = boundedInt 0 128 base.maxHelpPerDiagnostic (
         raw.maxHelpPerDiagnostic or base.maxHelpPerDiagnostic
       );
-      maxSuggestionsPerDiagnostic = boundedInt 0 1000 base.maxSuggestionsPerDiagnostic (
+      maxSuggestionsPerDiagnostic = boundedInt 0 64 base.maxSuggestionsPerDiagnostic (
         raw.maxSuggestionsPerDiagnostic or base.maxSuggestionsPerDiagnostic
       );
-      maxContextsPerDiagnostic = boundedInt 0 1000 base.maxContextsPerDiagnostic (
+      maxContextsPerDiagnostic = boundedInt 0 128 base.maxContextsPerDiagnostic (
         raw.maxContextsPerDiagnostic or base.maxContextsPerDiagnostic
       );
-      maxSourceLines = boundedInt 1 1000 base.maxSourceLines (raw.maxSourceLines or base.maxSourceLines);
-      maxLineBytes = boundedInt 16 16384 base.maxLineBytes (raw.maxLineBytes or base.maxLineBytes);
-      maxTextBytes = boundedInt 32 16384 base.maxTextBytes (raw.maxTextBytes or base.maxTextBytes);
-      maxUnderline = boundedInt 1 1000 base.maxUnderline (raw.maxUnderline or base.maxUnderline);
+      maxSourceLines = boundedInt 1 64 base.maxSourceLines (raw.maxSourceLines or base.maxSourceLines);
+      maxLineBytes = boundedInt 16 4096 base.maxLineBytes (raw.maxLineBytes or base.maxLineBytes);
+      maxTextBytes = boundedInt 32 8192 base.maxTextBytes (raw.maxTextBytes or base.maxTextBytes);
+      maxUnderline = boundedInt 1 256 base.maxUnderline (raw.maxUnderline or base.maxUnderline);
       throwStyle = internal.safeBool base.throwStyle (raw.throwStyle or base.throwStyle);
     }
     // (

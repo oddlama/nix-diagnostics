@@ -37,12 +37,16 @@ let
       {
         available = true;
         content = attempted.value;
+        lines = internal.splitLines attempted.value;
+        rawLines = internal.splitLinesRaw attempted.value;
         reason = null;
       }
     else
       {
         available = false;
         content = null;
+        lines = [ ];
+        rawLines = [ ];
         reason = if stale then "hash-mismatch" else attempted.reason;
       };
 
@@ -56,9 +60,8 @@ let
       "source unavailable; location only";
 
   byteLocation =
-    content: offset:
+    rawLines: offset:
     let
-      rawLines = internal.splitLinesRaw content;
       folded =
         builtins.foldl'
           (state: text: {
@@ -99,8 +102,11 @@ let
     && position.column >= 1
     && position.column <= builtins.stringLength (builtins.elemAt lines (position.line - 1)) + 1;
 
-  resolveSpan =
-    content: value:
+  resolveSpanLoaded =
+    loaded: value:
+    let
+      inherit (loaded) content;
+    in
     if !builtins.isAttrs value then
       null
     else if (value.encoding or null) == "line-column" then
@@ -123,7 +129,7 @@ let
               line = internal.safeInt 1 (rawEnd.line or 1);
               column = internal.safeInt 1 (rawEnd.column or 1);
             };
-        lines = if content == null then [ ] else internal.splitLines content;
+        inherit (loaded) lines;
         ordered =
           end == null || end.line > start.line || (end.line == start.line && end.column >= start.column);
         valid =
@@ -143,12 +149,20 @@ let
         valid = offset >= 0 && size >= 0 && offset <= contentSize && size <= contentSize - offset;
       in
       {
-        start = if valid then byteLocation content offset else null;
-        end = if valid then byteLocation content (offset + size) else null;
+        start = if valid then byteLocation loaded.rawLines offset else null;
+        end = if valid then byteLocation loaded.rawLines (offset + size) else null;
         inherit valid;
       }
     else
       null;
+
+  resolveSpan =
+    content: value:
+    resolveSpanLoaded {
+      inherit content;
+      lines = if content == null then [ ] else internal.splitLines content;
+      rawLines = if content == null then [ ] else internal.splitLinesRaw content;
+    } value;
 
   characters =
     charset:
@@ -318,15 +332,17 @@ let
           {
             available = false;
             content = null;
+            lines = [ ];
+            rawLines = [ ];
             reason = null;
           };
-      location = resolveSpan loaded.content (label.span or { });
+      location = resolveSpanLoaded loaded (label.span or { });
       rawLocation = resolveSpan null (label.span or { });
       effectiveLocation = if location != null then location else rawLocation;
       chars = characters options.charset;
       header = "  ${chars.arrow} ${locationText options source effectiveLocation (label.span or { })}";
       message = truncateText options (label.message or null);
-      lines = if loaded.available then internal.splitLines loaded.content else [ ];
+      inherit (loaded) lines;
       start = if effectiveLocation == null then null else effectiveLocation.start;
       validLine =
         loaded.available
@@ -437,13 +453,15 @@ let
           {
             available = false;
             content = null;
+            lines = [ ];
+            rawLines = [ ];
             reason = null;
           };
-      location = resolveSpan loaded.content (label.span or { });
+      location = resolveSpanLoaded loaded (label.span or { });
       rawLocation = resolveSpan null (label.span or { });
       effective = if location != null then location else rawLocation;
       start = if effective == null then null else effective.start;
-      lines = if loaded.available then internal.splitLines loaded.content else [ ];
+      inherit (loaded) lines;
       hasLine =
         start != null
         && loaded.available
