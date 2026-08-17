@@ -437,6 +437,7 @@ sensitive-source redaction. Each process case has a 30-second timeout when GNU
 nix --accept-flake-config eval --json 'path:.?dir=tests#testReport'
 nix --accept-flake-config eval --raw 'path:.?dir=tests#test'
 ./tests/process/run.sh
+nix --accept-flake-config run 'path:.?dir=tests#format-check'
 ```
 
 On an evaluator without pipe-operator support, the test app runs the expression

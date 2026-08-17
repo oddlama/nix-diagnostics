@@ -25,6 +25,8 @@ jobs:
         uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
         with:
           install_url: https://releases.nixos.org/nix/nix-${{ matrix.nix }}/install
+      - name: Check formatting
+        run: nix --accept-flake-config run 'path:.?dir=tests#format-check'
       - name: Evaluate expression tests
         run: nix --accept-flake-config eval --raw 'path:.?dir=tests#test'
       - name: Run process tests

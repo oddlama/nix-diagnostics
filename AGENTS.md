@@ -80,6 +80,7 @@ From the repository root:
 nix --accept-flake-config eval --json 'path:.?dir=tests#testReport'
 nix --accept-flake-config eval --raw 'path:.?dir=tests#test'
 nix --accept-flake-config run 'path:.?dir=tests#test' # upstream-Nix runner
+nix --accept-flake-config run 'path:.?dir=tests#format-check'
 ./tests/process/run.sh
 nix --accept-flake-config run path:.#showcase
 nix --accept-flake-config flake check 'path:.?dir=tests'

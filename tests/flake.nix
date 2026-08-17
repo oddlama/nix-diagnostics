@@ -58,6 +58,15 @@
           showcase = pkgs.writeShellScript "nix-diagnostics-showcase" ''
             printf '%s\n' ${pkgs.lib.escapeShellArg showcaseText}
           '';
+          formatCheck = pkgs.writeShellScript "nix-diagnostics-format-check" ''
+            export PATH=${
+              pkgs.lib.makeBinPath [
+                pkgs.findutils
+                pkgs.nixfmt
+              ]
+            }
+            exec find "''${1:-.}" -name '*.nix' -not -path '*/.git/*' -exec nixfmt --check {} +
+          '';
           benchmark = pkgs.writeShellScript "nix-diagnostics-benchmark" ''
             export PATH=${
               pkgs.lib.makeBinPath [
@@ -73,6 +82,7 @@
           inherit
             benchmark
             expressionTests
+            formatCheck
             processTests
             showcase
             ;
@@ -90,6 +100,7 @@
           inherit (support)
             benchmark
             expressionTests
+            formatCheck
             processTests
             showcase
             ;
@@ -109,6 +120,7 @@
         in
         {
           test = app "Run expression tests with upstream Nix" support.expressionTests;
+          format-check = app "Check Nix formatting with the pinned formatter" support.formatCheck;
           process-tests = app "Run evaluator-level process tests" support.processTests;
           showcase = app "Render the ANSI diagnostics showcase" support.showcase;
           benchmark = app "Profile nix-diagnostics evaluator workloads" support.benchmark;
