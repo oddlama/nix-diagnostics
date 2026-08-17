@@ -9,6 +9,7 @@ let
         marker = "|";
         underline = "^";
         bottom = "`----";
+        range = "-";
       }
     else
       {
@@ -17,6 +18,7 @@ let
         marker = "·";
         underline = "─";
         bottom = "╰────";
+        range = "–";
       };
 
   expandTabs =

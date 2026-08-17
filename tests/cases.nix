@@ -6,6 +6,11 @@ let
   showcaseRendered = d.render.ansi showcaseReport;
 
   contains = needle: value: builtins.replaceStrings [ needle ] [ "" ] value != value;
+  isPrintableAsciiText =
+    value:
+    builtins.all (line: builtins.match "[ -~]*" line != null) (
+      builtins.filter builtins.isString (builtins.split "\n" value)
+    );
   countMatches =
     pattern: value: builtins.length (builtins.filter builtins.isList (builtins.split pattern value));
 
@@ -1661,7 +1666,7 @@ in
   {
     name = "multiline rails have an ASCII rendering";
     ok =
-      contains "(spans lines 2–5)" multilineAsciiRendered
+      contains "(spans lines 2-5)" multilineAsciiRendered
       && contains "2 | !" multilineAsciiRendered
       && contains "3 | !" multilineAsciiRendered
       && contains "5 | !" multilineAsciiRendered;
@@ -1754,6 +1759,17 @@ in
     ok =
       !contains "╭" (d.render.ascii ambiguousReport)
       && contains "--> config.nix" (d.render.ascii ambiguousReport);
+  }
+  {
+    # Checking the whole output rather than named glyphs also covers separators,
+    # annotations, and anything added later.
+    name = "ASCII profiles emit no non-ASCII bytes at all";
+    ok =
+      isPrintableAsciiText (d.render.ascii showcaseReport)
+      && isPrintableAsciiText (d.render.ascii multilineReport)
+      && isPrintableAsciiText (d.render.narrated showcaseReport)
+      && isPrintableAsciiText (d.render.compact showcaseReport)
+      && !isPrintableAsciiText (d.render.default showcaseReport);
   }
   {
     name = "narrated renderer describes source locations linearly";

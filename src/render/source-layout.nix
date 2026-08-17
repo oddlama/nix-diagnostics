@@ -128,7 +128,7 @@ let
                 if sameLine then
                   ""
                 else
-                  (labelPaint paint info) " (spans lines ${toString info.start.line}–${toString info.adjustedEnd.line})";
+                  (labelPaint paint info) " (spans lines ${toString info.start.line}${chars.range}${toString info.adjustedEnd.line})";
             in
             "${internal.repeat lineWidth " "} ${paint.gutter chars.marker} ${markerRails line info} ${internal.repeat prepared.focus " "}${
               (labelPaint paint info) (
