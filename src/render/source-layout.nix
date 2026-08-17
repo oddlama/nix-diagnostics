@@ -68,7 +68,6 @@ let
           windowLabels = builtins.genList (
             index: (builtins.elemAt window.labels index) // { rail = index; }
           ) (builtins.length window.labels);
-          railWidth = builtins.length windowLabels;
           lineWidth = internal.decimalWidth window.end;
           lineOptions = windowLineOptions window;
           firstInfo = builtins.head windowLabels;

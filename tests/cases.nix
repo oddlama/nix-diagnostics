@@ -82,6 +82,15 @@ let
     })
   ];
 
+  longCodeDiagnostic = d.error {
+    code = builtins.concatStringsSep "" (builtins.genList (_: "c") 300);
+    message = "long code";
+  };
+  longUnicodeCodeDiagnostic = d.error {
+    code = builtins.concatStringsSep "" (builtins.genList (_: "é") 300);
+    message = "long non-ASCII code";
+  };
+
   adviceOnlyReport = d.report.fromList [
     (d.advice {
       code = "test.advice";
@@ -2330,7 +2339,7 @@ in
       && !(builtins.tryEval (d.guard (_: true))).success
       && !(builtins.tryEval (
         d.guard {
-          report = (_: true);
+          report = _: true;
           value = "payload";
         }
       )).success;
@@ -2338,15 +2347,8 @@ in
   {
     name = "oversized diagnostic codes are shortened, not discarded";
     ok =
-      (d.error {
-        code = builtins.concatStringsSep "" (builtins.genList (_: "c") 300);
-        message = "long code";
-      }).code == builtins.concatStringsSep "" (builtins.genList (_: "c") 256)
-      &&
-        (d.error {
-          code = builtins.concatStringsSep "" (builtins.genList (_: "é") 300);
-          message = "long non-ASCII code";
-        }).code == "diagnostics::uncoded";
+      longCodeDiagnostic.code == builtins.concatStringsSep "" (builtins.genList (_: "c") 256)
+      && longUnicodeCodeDiagnostic.code == "diagnostics::uncoded";
   }
   {
     name = "public constructors contain malformed outer values";

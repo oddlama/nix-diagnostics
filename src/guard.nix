@@ -17,11 +17,7 @@ let
       renderOptions = internal.safeAttrs { } (attrs.renderOptions or { });
       # A malformed report is data and becomes a diagnostic, but a guard with
       # nothing to guard is a caller mistake with no useful fallback.
-      value =
-        if attrs ? value then
-          attrs.value
-        else
-          throw "nix-diagnostics: guard requires a `value` attribute to guard";
+      value = attrs.value or (throw "nix-diagnostics: guard requires a `value` attribute to guard");
     in
     if errors != [ ] then
       throw (render.safeThrowWith renderOptions normalized)

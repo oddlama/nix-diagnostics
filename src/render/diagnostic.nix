@@ -193,7 +193,7 @@ let
                 null
               else if attrs ? source then
                 {
-                  source = attrs.source;
+                  inherit (attrs) source;
                   span = attrs.span or { };
                 }
               else if attrs ? label && label ? source then
