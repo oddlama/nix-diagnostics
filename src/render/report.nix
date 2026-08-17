@@ -76,7 +76,10 @@ let
     overrides: value:
     let
       normalized = reportLib.normalize value;
-      roots = reportLib.rootIdsBySeverity "error" normalized;
+      matching = reportLib.rootIdsBySeverity "error" normalized;
+      # Rendering a report which carries no error must still describe it rather
+      # than return an empty string.
+      roots = if matching != [ ] then matching else normalized.roots;
       requested = if builtins.isAttrs overrides then overrides else { };
     in
     renderWith profiles.default (
@@ -97,16 +100,18 @@ let
     value:
     let
       normalized = reportLib.normalize value;
-      roots =
+      matching = internal.unique (
         reportLib.rootIdsBySeverity "warning" normalized
-        ++ (if includeAdvice then reportLib.rootIdsBySeverity "advice" normalized else [ ]);
+        ++ (if includeAdvice then reportLib.rootIdsBySeverity "advice" normalized else [ ])
+      );
+      roots = if matching != [ ] then matching else normalized.roots;
       requested = if builtins.isAttrs overrides then overrides else { };
     in
     renderWith profiles.default (
       requested
       // {
         throwStyle = true;
-        rootIds = internal.unique roots;
+        rootIds = roots;
       }
     ) normalized;
 

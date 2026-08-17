@@ -282,22 +282,24 @@ let
     in
     builtins.filter (hasSeverity severity normalized.diagnostics) (reachableIds normalized);
 
+  # Roots whose own diagnostic or reachable subgraph carries the severity. An
+  # empty result means the report has none, so callers which must still show
+  # something decide their own fallback rather than receiving a wrong answer.
   rootIdsBySeverity =
     severity: report:
     let
       normalized = normalize report;
-      matchingRoots = builtins.filter (
-        root:
-        builtins.hasAttr root normalized.diagnostics
-        && (
-          hasSeverity severity normalized.diagnostics root
-          ||
-            builtins.any (hasSeverity severity normalized.diagnostics)
-              (reachableFrom normalized.diagnostics [ root ]).values
-        )
-      ) (internal.idsOnly normalized.roots);
     in
-    if matchingRoots != [ ] then matchingRoots else idsBySeverity severity normalized;
+    builtins.filter (
+      root:
+      builtins.hasAttr root normalized.diagnostics
+      && (
+        hasSeverity severity normalized.diagnostics root
+        ||
+          builtins.any (hasSeverity severity normalized.diagnostics)
+            (reachableFrom normalized.diagnostics [ root ]).values
+      )
+    ) (internal.idsOnly normalized.roots);
 
   errors = idsBySeverity "error";
   warnings = idsBySeverity "warning";

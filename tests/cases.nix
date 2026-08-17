@@ -1525,6 +1525,13 @@ in
     ok = lazyChecked.marker;
   }
   {
+    name = "severity-targeted rendering falls back to the report roots";
+    ok =
+      d.report.rootIdsBySeverity "error" warningReport == [ ]
+      && contains "[test.warning] careful" (d.render.forThrow warningReport)
+      && contains "[provider.ambiguous]" (d.render.forWarning { } ambiguousReport);
+  }
+  {
     name = "warning rendering is available without throwing";
     ok = d.render.forWarning { } warningReport == "[test.warning] careful";
   }
