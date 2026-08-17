@@ -38,18 +38,24 @@ let
         value:
         let
           edit = internal.safeAttrs { } value;
-          sourceId = internal.safeString "<missing-source>" (edit.source or "<missing-source>");
-          source =
-            report.sources.${sourceId} or {
-              name = sourceId;
-              snippets = "location-only";
-              content = null;
-              origin.kind = "virtual";
-            };
-          loaded = loadedSources.${sourceId} or (data.load options source);
-          resolved = data.resolveSpanLoaded loaded (edit.span or { });
+          resolved = data.resolve {
+            inherit loadedSources options report;
+            id = internal.safeString "<missing-source>" (edit.source or "<missing-source>");
+          };
+          inherit (resolved) source;
+          # An edit which no longer matches the content it was computed against
+          # must not resolve its span there, or the preview points confidently
+          # at the wrong place.
+          expectedHash = internal.safeString null (edit.expectedHash or null);
+          current =
+            if resolved.loaded.available && expectedHash != null then
+              builtins.hashString "sha256" resolved.loaded.content
+            else
+              null;
+          loaded = if current != null && current != expectedHash then data.unavailable else resolved.loaded;
+          located = data.resolveSpanLoaded loaded (edit.span or { });
           raw = data.resolveSpan null (edit.span or { });
-          location = if resolved != null then resolved else raw;
+          location = if located != null then located else raw;
           renderedLocation = text.locationText options source location (edit.span or { });
           replacement = internal.truncateDisplay options.maxTextBytes "" (edit.replacement or "");
           action =

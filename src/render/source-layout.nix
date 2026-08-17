@@ -25,29 +25,14 @@ let
     }:
     let
       firstLabel = builtins.head labels;
-      sourceId = internal.safeString "<missing-source>" (firstLabel.source or "<missing-source>");
-      source =
-        report.sources.${sourceId} or {
-          name = sourceId;
-          snippets = "location-only";
-          content = null;
-          origin.kind = "virtual";
-        };
-      snippetsAllowed =
-        options.snippets
-        && (source.snippets or "allow") == "allow"
-        && builtins.all (label: (label.snippets or "inherit") != "location-only") labels;
-      loaded =
-        if snippetsAllowed then
-          loadedSources.${sourceId} or (data.load options source)
-        else
-          {
-            available = false;
-            content = null;
-            lines = [ ];
-            rawLines = [ ];
-            reason = null;
-          };
+      resolved = data.resolve {
+        inherit loadedSources options report;
+        id = internal.safeString "<missing-source>" (firstLabel.source or "<missing-source>");
+        restrictions = builtins.map (label: label.snippets or "inherit") labels;
+      };
+      inherit (resolved) source;
+      snippetsAllowed = resolved.permitted;
+      inherit (resolved) loaded;
       infos = builtins.genList (index: makeInfo loaded index (builtins.elemAt labels index)) (
         builtins.length labels
       );

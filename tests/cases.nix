@@ -1285,6 +1285,57 @@ let
   ];
   structuredSuggestionRendered = d.render.default structuredSuggestionReport;
   compactSuggestionRendered = d.render.compact structuredSuggestionReport;
+
+  sensitiveEditReport = d.report.fromList [
+    (d.error {
+      code = "test.sensitive-edit";
+      message = "sensitive suggestion edit";
+      suggestions = [
+        (d.suggestion.make {
+          message = "rewrite the secret";
+          edits = [
+            (d.suggestion.edit {
+              source = d.source.file {
+                path = ./fixtures/diagnostic-position.nix;
+                name = "sensitive-edit.nix";
+                snippets = "location-only";
+              };
+              span = d.span.bytes {
+                offset = 4;
+                length = 6;
+              };
+              replacement = "redacted";
+            })
+          ];
+        })
+      ];
+    })
+  ];
+  sensitiveEditRendered = d.render.files sensitiveEditReport;
+
+  staleEditReport = d.report.fromList [
+    (d.error {
+      code = "test.stale-edit";
+      message = "stale suggestion edit";
+      suggestions = [
+        (d.suggestion.make {
+          message = "rewrite outdated content";
+          edits = [
+            (d.suggestion.edit {
+              source = firstSource;
+              span = d.span.bytes {
+                offset = 0;
+                length = 5;
+              };
+              replacement = "fixed";
+              expectedHash = builtins.hashString "sha256" "different content";
+            })
+          ];
+        })
+      ];
+    })
+  ];
+  staleEditRendered = d.render.default staleEditReport;
   manySuggestionEditsReport = d.report.fromList [
     (d.error {
       code = "test.many-suggestion-edits";
@@ -1979,6 +2030,14 @@ in
       && contains "replace with \"fixed\"" structuredSuggestionRendered
       && contains "suggestion (manual): replace it" compactSuggestionRendered
       && !contains "replace with" compactSuggestionRendered;
+  }
+  {
+    name = "suggestion edits obey source snippet policy and edit hashes";
+    ok =
+      contains "sensitive-edit.nix:byte 4+6" sensitiveEditRendered
+      && !contains "sensitive-edit.nix:2:" sensitiveEditRendered
+      && contains "first.nix:byte 0+5" staleEditRendered
+      && !contains "first.nix:1:1" staleEditRendered;
   }
   {
     name = "suggestion edit previews have a local renderer limit";

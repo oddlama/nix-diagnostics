@@ -32,31 +32,14 @@ let
       loadedSources ? { },
     }:
     let
-      sourceId = label.source or "<missing-source>";
-      source =
-        report.sources.${sourceId} or {
-          name = sourceId;
-          snippets = "location-only";
-          content = null;
-          origin = {
-            kind = "virtual";
-          };
-        };
-      snippetAllowed =
-        options.snippets
-        && (source.snippets or "allow") == "allow"
-        && (label.snippets or "inherit") != "location-only";
-      loaded =
-        if snippetAllowed then
-          loadedSources.${sourceId} or (load options source)
-        else
-          {
-            available = false;
-            content = null;
-            lines = [ ];
-            rawLines = [ ];
-            reason = null;
-          };
+      resolved = data.resolve {
+        inherit loadedSources options report;
+        id = label.source or "<missing-source>";
+        restrictions = [ (label.snippets or "inherit") ];
+      };
+      inherit (resolved) source;
+      snippetAllowed = resolved.permitted;
+      inherit (resolved) loaded;
       location = resolveSpanLoaded loaded (label.span or { });
       rawLocation = resolveSpan null (label.span or { });
       effectiveLocation = if location != null then location else rawLocation;
@@ -171,31 +154,14 @@ let
       loadedSources ? { },
     }:
     let
-      sourceId = label.source or "<missing-source>";
-      source =
-        report.sources.${sourceId} or {
-          name = sourceId;
-          snippets = "location-only";
-          content = null;
-          origin = {
-            kind = "virtual";
-          };
-        };
-      snippetAllowed =
-        options.snippets
-        && (source.snippets or "allow") == "allow"
-        && (label.snippets or "inherit") != "location-only";
-      loaded =
-        if snippetAllowed then
-          loadedSources.${sourceId} or (load options source)
-        else
-          {
-            available = false;
-            content = null;
-            lines = [ ];
-            rawLines = [ ];
-            reason = null;
-          };
+      resolved = data.resolve {
+        inherit loadedSources options report;
+        id = label.source or "<missing-source>";
+        restrictions = [ (label.snippets or "inherit") ];
+      };
+      inherit (resolved) source;
+      snippetAllowed = resolved.permitted;
+      inherit (resolved) loaded;
       location = resolveSpanLoaded loaded (label.span or { });
       rawLocation = resolveSpan null (label.span or { });
       effective = if location != null then location else rawLocation;
@@ -243,8 +209,7 @@ let
       ...
     }:
     let
-      sourceId = label.source or "<missing-source>";
-      source = report.sources.${sourceId} or { name = sourceId; };
+      source = data.sourceOf report (label.source or "<missing-source>");
       location = resolveSpan null (label.span or { });
       paint = ansi.style options;
       labelPaint = if label.primary or false then paint.primary else paint.secondary;

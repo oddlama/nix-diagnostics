@@ -60,6 +60,48 @@ let
         reason = if stale then "hash-mismatch" else attempted.reason;
       };
 
+  unavailable = {
+    available = false;
+    content = null;
+    lines = [ ];
+    rawLines = [ ];
+    reason = null;
+  };
+
+  sourceOf =
+    report: id:
+    report.sources.${id} or {
+      name = id;
+      snippets = "location-only";
+      content = null;
+      origin = {
+        kind = "virtual";
+      };
+    };
+
+  # Snippet policy combines the source's own setting with the restrictions
+  # requested by everything citing it. Resolving a source must always go through
+  # here, so that no renderer can read content the policy withholds.
+  resolve =
+    {
+      options,
+      report,
+      id,
+      loadedSources ? { },
+      restrictions ? [ ],
+    }:
+    let
+      source = sourceOf report id;
+      permitted =
+        options.snippets
+        && (source.snippets or "allow") == "allow"
+        && builtins.all (restriction: restriction != "location-only") restrictions;
+    in
+    {
+      inherit permitted source;
+      loaded = if permitted then loadedSources.${id} or (load options source) else unavailable;
+    };
+
   unavailableNote =
     loaded:
     if loaded.reason == "hash-mismatch" then
@@ -178,8 +220,11 @@ in
 {
   inherit
     load
+    resolve
     resolveSpan
     resolveSpanLoaded
+    sourceOf
+    unavailable
     unavailableNote
     ;
 }
