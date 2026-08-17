@@ -300,10 +300,13 @@ let
           };
           id = "protocol-${fingerprint "graph-limit" "validation" data}";
         in
+        # Reaching a traversal budget means validation is incomplete, not that
+        # the report is invalid. Blocking here would turn an otherwise clean
+        # report into a thrown error purely because its graph is large.
         diagnostic.identify id (
-          diagnostic.error {
+          diagnostic.warning {
             code = "diagnostics::graph-limit";
-            message = "diagnostic graph exceeds validation safety limits";
+            message = "diagnostic graph exceeds validation safety limits; validation is incomplete";
             data.diagnostics = data;
           }
         );

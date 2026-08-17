@@ -916,6 +916,29 @@ let
     roots = [ "deep-0" ];
   };
   deepGraphInspection = d.report.validate deepGraphReport;
+  deepWarningGraphReport = d.report.make {
+    diagnostics = builtins.genList (
+      index:
+      d.warning {
+        id = "deep-warning-${toString index}";
+        code = "test.deep-warning";
+        message = "deep warning ${toString index}";
+        causes =
+          if index + 1 < d.report.graphLimits.maxDepth + 2 then
+            [ "deep-warning-${toString (index + 1)}" ]
+          else
+            [ ];
+      }
+    ) (d.report.graphLimits.maxDepth + 2);
+    roots = [ "deep-warning-0" ];
+  };
+  deepWarningGuarded = builtins.tryEval (
+    d.guard {
+      report = deepWarningGraphReport;
+      emitWarnings = false;
+      value = "payload";
+    }
+  );
 
   danglingWarningReport = d.report.fromList [
     (d.warning {
@@ -1842,6 +1865,16 @@ in
       !deepGraphInspection.ok
       && deepGraphInspection.truncated
       && builtins.any (issue: issue.code == "diagnostics::graph-limit") deepGraphInspection.issues;
+  }
+  {
+    name = "incomplete graph validation warns instead of blocking a clean report";
+    ok =
+      builtins.all (
+        issue: issue.code != "diagnostics::graph-limit" || issue.severity == "warning"
+      ) deepGraphInspection.issues
+      && d.report.errors deepWarningGraphReport == [ ]
+      && deepWarningGuarded.success
+      && deepWarningGuarded.value == "payload";
   }
   {
     name = "renderer reports omitted diagnostics when limited";
