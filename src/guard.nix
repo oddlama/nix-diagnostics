@@ -8,14 +8,12 @@ let
     specification:
     let
       attrs = internal.safeAttrs { } specification;
-      base = report.normalize (attrs.report or null);
-      normalized = report.withValidation base;
-      errors = report.errors normalized;
-      warnings = report.warnings normalized;
-      advice = report.advice normalized;
+      normalized = report.withValidationOf (report.normalize (attrs.report or null));
+      severities = report.severityIdsOf normalized;
+      errors = severities.error;
       emitWarnings = internal.safeBool true (attrs.emitWarnings or true);
       emitAdvice = internal.safeBool false (attrs.emitAdvice or false);
-      warningIds = warnings ++ (if emitAdvice then advice else [ ]);
+      warningIds = severities.warning ++ (if emitAdvice then severities.advice else [ ]);
       renderOptions = internal.safeAttrs { } (attrs.renderOptions or { });
       # A malformed report is data and becomes a diagnostic, but a guard with
       # nothing to guard is a caller mistake with no useful fallback.

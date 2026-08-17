@@ -17,10 +17,11 @@ let
 
   separatorBytes = 2;
 
-  renderWith =
-    profile: overrides: value:
+  # Split so the throw and warning profiles, which already hold a normalized
+  # report to pick roots from, do not re-admit it a second time.
+  renderNormalized =
+    profile: overrides: report:
     let
-      report = reportLib.normalize value;
       options = normalizeOptions profile overrides;
       requested = selectRootIds options report;
       selected = internal.take options.maxDiagnostics requested;
@@ -70,6 +71,10 @@ let
       ++ (if omitted > 0 then [ (omissionFor omitted) ] else [ ])
     );
 
+  renderWith =
+    profile: overrides: value:
+    renderNormalized profile overrides (reportLib.normalize value);
+
   default = renderWith profiles.default { };
   ansi = renderWith profiles.ansi { };
   ascii = renderWith profiles.ascii { };
@@ -84,13 +89,13 @@ let
     overrides: value:
     let
       normalized = reportLib.normalize value;
-      matching = reportLib.rootIdsBySeverity "error" normalized;
+      matching = reportLib.rootIdsBySeverityOf "error" normalized;
       # Rendering a report which carries no error must still describe it rather
       # than return an empty string.
       roots = if matching != [ ] then matching else normalized.roots;
       requested = if builtins.isAttrs overrides then overrides else { };
     in
-    renderWith profiles.default (
+    renderNormalized profiles.default (
       requested
       // {
         throwStyle = true;
@@ -109,13 +114,13 @@ let
     let
       normalized = reportLib.normalize value;
       matching = internal.unique (
-        reportLib.rootIdsBySeverity "warning" normalized
-        ++ (if includeAdvice then reportLib.rootIdsBySeverity "advice" normalized else [ ])
+        reportLib.rootIdsBySeverityOf "warning" normalized
+        ++ (if includeAdvice then reportLib.rootIdsBySeverityOf "advice" normalized else [ ])
       );
       roots = if matching != [ ] then matching else normalized.roots;
       requested = if builtins.isAttrs overrides then overrides else { };
     in
-    renderWith profiles.default (
+    renderNormalized profiles.default (
       requested
       // {
         throwStyle = true;
@@ -129,7 +134,7 @@ let
     value:
     let
       normalized = reportLib.normalize value;
-      errors = reportLib.errors normalized;
+      errors = (reportLib.severityIdsOf normalized).error;
       selected = if errors == [ ] then normalized.roots else errors;
     in
     builtins.concatStringsSep "\n" (

@@ -213,14 +213,26 @@ let
       normalize
       ;
   };
-  inherit (graph) graphInspection reachableFrom reachableIds;
+  inherit (graph)
+    graphInspection
+    inspectNormalized
+    reachableFrom
+    reachableIds
+    reachableIdsIn
+    ;
 
   validationReport = report: fromList (graphInspection report).issues;
 
-  mergeOne =
-    result: nextValue:
+  emptyReport = {
+    inherit format version;
+    sources = { };
+    diagnostics = { };
+    roots = [ ];
+  };
+
+  mergeNormalized =
+    result: next:
     let
-      next = normalize nextValue;
       sourcePlan = planNamespace "source" { } result.sources next.sources;
       sourceRewritten = internal.mapAttrs (
         _: rewriteDiagnosticSources sourcePlan.mapping
@@ -241,6 +253,8 @@ let
       roots = internal.unique (result.roots ++ rewrittenRoots);
     };
 
+  mergeOne = result: nextValue: mergeNormalized result (normalize nextValue);
+
   combine =
     reports:
     let
@@ -256,28 +270,21 @@ let
             })
           ];
     in
-    builtins.foldl' mergeOne {
-      inherit format version;
-      sources = { };
-      diagnostics = { };
-      roots = [ ];
-    } values;
+    builtins.foldl' mergeOne emptyReport values;
 
   validate = graphInspection;
 
-  withValidation =
-    report:
+  withValidationOf =
+    normalized:
     let
-      normalized = normalize report;
-      inspection = graphInspection normalized;
+      inspection = inspectNormalized normalized;
     in
     if inspection.issues == [ ] then
       normalized
     else
-      combine [
-        normalized
-        (fromList inspection.issues)
-      ];
+      mergeNormalized (mergeNormalized emptyReport normalized) (fromList inspection.issues);
+
+  withValidation = report: withValidationOf (normalize report);
 
   diagnosticIds = report: builtins.attrNames (normalize report).diagnostics;
 
@@ -288,21 +295,29 @@ let
     in
     (if builtins.isAttrs value then value.severity or "error" else "error") == severity;
 
-  idsBySeverity =
-    severity: report:
+  # All three severities from one reachability walk, for callers such as `guard`
+  # which need every bucket and would otherwise traverse the graph once each.
+  severityIdsOf =
+    normalized:
     let
-      normalized = normalize report;
+      reachable = reachableIdsIn normalized;
+      bySeverity = severity: builtins.filter (hasSeverity severity normalized.diagnostics) reachable;
     in
-    builtins.filter (hasSeverity severity normalized.diagnostics) (reachableIds normalized);
+    {
+      error = bySeverity "error";
+      warning = bySeverity "warning";
+      advice = bySeverity "advice";
+    };
+
+  severityIds = report: severityIdsOf (normalize report);
+
+  idsBySeverity = severity: report: (severityIds report).${severity};
 
   # Roots whose own diagnostic or reachable subgraph carries the severity. An
   # empty result means the report has none, so callers which must still show
   # something decide their own fallback rather than receiving a wrong answer.
-  rootIdsBySeverity =
-    severity: report:
-    let
-      normalized = normalize report;
-    in
+  rootIdsBySeverityOf =
+    severity: normalized:
     builtins.filter (
       root:
       builtins.hasAttr root normalized.diagnostics
@@ -313,6 +328,8 @@ let
             (reachableFrom normalized.diagnostics [ root ]).values
       )
     ) (internal.idsOnly normalized.roots);
+
+  rootIdsBySeverity = severity: report: rootIdsBySeverityOf severity (normalize report);
 
   errors = idsBySeverity "error";
   warnings = idsBySeverity "warning";
@@ -359,7 +376,11 @@ in
     normalize
     reachableIds
     rootIdsBySeverity
+    rootIdsBySeverityOf
+    severityIds
+    severityIdsOf
     toJSON
+    withValidationOf
     validate
     validationReport
     version

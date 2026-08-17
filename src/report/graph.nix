@@ -115,17 +115,15 @@ let
       truncated = false;
     };
 
-  reachableIds =
-    reportValue:
-    let
-      report = normalize reportValue;
-    in
-    (reachableFrom report.diagnostics report.roots).values;
+  reachableIdsIn = report: (reachableFrom report.diagnostics report.roots).values;
 
-  graphInspection =
-    reportValue:
+  reachableIds = reportValue: reachableIdsIn (normalize reportValue);
+
+  # Normalization is idempotent but not free, so callers holding a normalized
+  # report inspect it directly instead of re-admitting it.
+  inspectNormalized =
+    report:
     let
-      report = normalize reportValue;
       known = report.diagnostics;
       reachable = reachableFrom known report.roots;
       active = reachable.values;
@@ -325,11 +323,15 @@ let
       truncated = limitsReached;
     };
 
+  graphInspection = reportValue: inspectNormalized (normalize reportValue);
+
 in
 {
   inherit
     graphInspection
+    inspectNormalized
     reachableFrom
     reachableIds
+    reachableIdsIn
     ;
 }
