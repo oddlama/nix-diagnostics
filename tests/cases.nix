@@ -234,6 +234,50 @@ let
       )
     )
   ];
+  unusablePathReport =
+    path:
+    d.report.fromList [
+      (
+        d.error {
+          code = "test.unusable-path";
+          message = "unusable declared path";
+        }
+        |> d.diagnostic.withLabel (
+          d.label.primary {
+            source = d.source.file {
+              inherit path;
+              name = "unusable.nix";
+            };
+            span = d.span.point {
+              line = 1;
+              column = 1;
+            };
+          }
+        )
+      )
+    ];
+  relativePathRendered = d.render.files (unusablePathReport "relative/unusable.nix");
+  emptyPathRendered = d.render.files (unusablePathReport "");
+  defaultPathRendered = d.render.files (
+    d.report.fromList [
+      (
+        d.error {
+          code = "test.default-path";
+          message = "default declared path";
+        }
+        |> d.diagnostic.withLabel (
+          d.label.primary {
+            source = d.source.file { };
+            span = d.span.point {
+              line = 1;
+              column = 1;
+            };
+          }
+        )
+      )
+    ]
+  );
+
   missingSourceRendered = d.render.custom {
     sourceLoading = "declared-files";
   } missingSourceReport;
@@ -1432,6 +1476,15 @@ in
     ok =
       contains "missing.nix:2:1" missingSourceRendered
       && contains "source unavailable; location only" missingSourceRendered;
+  }
+  {
+    name = "unusable declared paths degrade instead of aborting rendering";
+    ok =
+      contains "unusable.nix:1:1" relativePathRendered
+      && contains "source unavailable; location only" relativePathRendered
+      && contains "unusable.nix:1:1" emptyPathRendered
+      && contains "source unavailable; location only" emptyPathRendered
+      && contains "source unavailable; location only" defaultPathRendered;
   }
   {
     name = "out-of-bounds spans are explained without masking diagnostics";

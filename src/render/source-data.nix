@@ -7,6 +7,16 @@ let
       origin = source.origin or { };
       path = internal.safeString null (origin.path or null);
       fileLoadingAllowed = options.sourceLoading == "declared-files";
+      # A declared path is foreign data and need not be a usable absolute path.
+      # `builtins.pathExists` raises an uncatchable evaluator error on a
+      # relative or empty string, so the shape is checked structurally first;
+      # the caught boundary then covers whatever else a probe may raise.
+      absolutePath = path != null && builtins.substring 0 1 path == "/";
+      readable =
+        let
+          probe = builtins.tryEval (absolutePath && fileLoadingAllowed && builtins.pathExists path);
+        in
+        probe.success && probe.value;
       attempted =
         if embedded != null then
           {
@@ -14,7 +24,7 @@ let
             value = embedded;
             reason = null;
           }
-        else if path != null && fileLoadingAllowed && builtins.pathExists path then
+        else if readable then
           internal.forceTry (builtins.readFile path)
           // {
             reason = "unavailable";
