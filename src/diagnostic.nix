@@ -94,12 +94,34 @@ let
   warning = make "warning";
   advice = make "advice";
 
+  # Normalizing one appended entry keeps a combinator chain linear. Rebuilding
+  # the whole diagnostic per step re-normalized every label, source, and
+  # suggestion already in it, which is quadratic in the length of the chain.
+  appendEntry = {
+    labels = value: [ (label.normalize value) ];
+    help = value: internal.stringsOnly [ value ];
+    notes = value: internal.stringsOnly [ value ];
+    tags = value: internal.stringsOnly [ value ];
+    causes = value: internal.idsOnly [ value ];
+    related = value: internal.idsOnly [ value ];
+    context = value: [ (context.normalize value) ];
+    suggestions =
+      value:
+      let
+        attempted = builtins.tryEval value;
+      in
+      if attempted.success && builtins.isAttrs attempted.value then
+        [ (suggestion.normalize attempted.value) ]
+      else
+        [ ];
+  };
+
   append =
     field: value: diagnostic:
     let
       normalized = normalize diagnostic;
     in
-    normalize (normalized // { "${field}" = normalized.${field} ++ [ value ]; });
+    normalized // { "${field}" = normalized.${field} ++ appendEntry.${field} value; };
 
   withLabel =
     value: diagnostic:
