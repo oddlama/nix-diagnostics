@@ -47,7 +47,7 @@ let
       paint = ansi.style options;
       chars = text.characters options.charset;
       rails = railCharacters options.charset;
-      windows = if valid then makeWindows options (builtins.length loaded.lines) sorted else [ ];
+      windows = if valid then makeWindows options loaded.lineCount sorted else [ ];
 
       renderWindow =
         window:
@@ -171,12 +171,14 @@ let
           rows = internal.concatMap renderEntry entries;
         in
         builtins.concatStringsSep "\n" (
-          [
-            header
-            "${internal.repeat lineWidth " "} ${paint.gutter chars.bar} ${internal.repeat railWidth " "}"
-          ]
-          ++ rows
-          ++ [ "${internal.repeat lineWidth " "} ${paint.gutter chars.bottom}" ]
+          builtins.map internal.trimTrailingSpaces (
+            [
+              header
+              "${internal.repeat lineWidth " "} ${paint.gutter chars.bar}"
+            ]
+            ++ rows
+            ++ [ "${internal.repeat lineWidth " "} ${paint.gutter chars.bottom}" ]
+          )
         );
 
       startLinesFit =

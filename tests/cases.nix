@@ -1263,6 +1263,51 @@ let
     )
   ];
 
+  trailingNewlineSource = d.source.inline {
+    name = "trailing.nix";
+    content = "one\ntwo\n";
+  };
+  trailingNewlineReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.trailing-newline";
+        message = "trailing newline";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = trailingNewlineSource;
+          span = d.span.point {
+            line = 2;
+            column = 1;
+          };
+          message = "last line";
+        }
+      )
+    )
+  ];
+  trailingNewlineRendered = d.render.default trailingNewlineReport;
+  wholeFileSpanRendered = d.render.default (
+    d.report.fromList [
+      (
+        d.error {
+          code = "test.whole-file";
+          message = "whole file span";
+        }
+        |> d.diagnostic.withLabel (
+          d.label.primary {
+            source = trailingNewlineSource;
+            span = d.span.bytes {
+              offset = 0;
+              length = 8;
+            };
+            message = "everything";
+          }
+        )
+      )
+    ]
+  );
+  renderedRows = value: builtins.filter builtins.isString (builtins.split "\n" value);
+
   structuredSuggestion = d.suggestion.make {
     message = "replace it";
     applicability = "definitely";
@@ -1673,6 +1718,27 @@ in
   {
     name = "unavailable byte spans retain location information";
     ok = contains "hidden.bin:byte 2+3" (d.render.default hiddenByteReport);
+  }
+  {
+    name = "a trailing newline does not add a phantom source line";
+    ok =
+      contains "2 │ two" trailingNewlineRendered
+      && !contains "3 │" trailingNewlineRendered
+      && contains "2 │ ┗ two" wholeFileSpanRendered
+      && !contains "3 │" wholeFileSpanRendered;
+  }
+  {
+    name = "rendered rows carry no trailing whitespace";
+    ok =
+      builtins.all (value: builtins.all (row: builtins.match ".*[ ]" row == null) (renderedRows value))
+        [
+          trailingNewlineRendered
+          wholeFileSpanRendered
+          showcaseRendered
+          (d.render.default showcaseReport)
+          (d.render.ascii showcaseReport)
+          multiSourceRendered
+        ];
   }
   {
     name = "tab expansion follows tab stops";

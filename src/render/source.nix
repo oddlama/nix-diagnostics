@@ -59,7 +59,7 @@ let
         && location.valid
         && start != null
         && start.line >= 1
-        && start.line <= builtins.length lines;
+        && start.line <= loaded.lineCount;
     in
     if !validLine then
       let
@@ -77,10 +77,10 @@ let
     else
       let
         requestedStart = internal.max 1 (start.line - options.contextLines);
-        requestedEnd = internal.min (builtins.length lines) (start.line + options.contextLines);
+        requestedEnd = internal.min loaded.lineCount (start.line + options.contextLines);
         selectedCount = internal.min options.maxSourceLines (requestedEnd - requestedStart + 1);
         earliestStart = internal.max 1 (start.line - selectedCount + 1);
-        latestStart = internal.min start.line (builtins.length lines - selectedCount + 1);
+        latestStart = internal.min start.line (loaded.lineCount - selectedCount + 1);
         contextStart = internal.min latestStart (internal.max earliestStart requestedStart);
         selectedLines = internal.sublist (contextStart - 1) selectedCount lines;
         renderedEnd = contextStart + builtins.length selectedLines - 1;
@@ -136,14 +136,16 @@ let
             );
       in
       builtins.concatStringsSep "\n" (
-        [
-          header
-          "${internal.repeat lineWidth " "} ${paint.gutter chars.bar}"
-        ]
-        ++ (if omittedBefore > 0 then [ (omittedRow omittedBefore) ] else [ ])
-        ++ sourceRows
-        ++ (if omittedAfter > 0 then [ (omittedRow omittedAfter) ] else [ ])
-        ++ [ "${internal.repeat lineWidth " "} ${paint.gutter chars.bottom}" ]
+        builtins.map internal.trimTrailingSpaces (
+          [
+            header
+            "${internal.repeat lineWidth " "} ${paint.gutter chars.bar}"
+          ]
+          ++ (if omittedBefore > 0 then [ (omittedRow omittedBefore) ] else [ ])
+          ++ sourceRows
+          ++ (if omittedAfter > 0 then [ (omittedRow omittedAfter) ] else [ ])
+          ++ [ "${internal.repeat lineWidth " "} ${paint.gutter chars.bottom}" ]
+        )
       );
 
   renderNarrated =

@@ -44,11 +44,19 @@ let
       stale = expectedHash != null && actualHash != null && expectedHash != actualHash;
     in
     if attempted.success && builtins.isString attempted.value && !stale then
+      let
+        lines = internal.splitLines attempted.value;
+        total = builtins.length lines;
+      in
       {
         available = true;
         content = attempted.value;
-        lines = internal.splitLines attempted.value;
+        inherit lines;
         rawLines = internal.splitLinesRaw attempted.value;
+        # Content ending in a newline leaves an empty remainder which is not a
+        # line of the file. Offsets and bounds still need it, so it stays in
+        # `lines`; only rendering is bounded by the real line count.
+        lineCount = if total > 1 && builtins.elemAt lines (total - 1) == "" then total - 1 else total;
         reason = null;
       }
     else
@@ -57,6 +65,7 @@ let
         content = null;
         lines = [ ];
         rawLines = [ ];
+        lineCount = 0;
         reason = if stale then "hash-mismatch" else attempted.reason;
       };
 
@@ -65,6 +74,7 @@ let
     content = null;
     lines = [ ];
     rawLines = [ ];
+    lineCount = 0;
     reason = null;
   };
 
@@ -214,6 +224,7 @@ let
       inherit content;
       lines = if content == null then [ ] else internal.splitLines content;
       rawLines = if content == null then [ ] else internal.splitLinesRaw content;
+      lineCount = 0;
     } value;
 
 in

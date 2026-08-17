@@ -116,7 +116,7 @@ let
         && adjustedEnd != null
         && start.line >= 1
         && adjustedEnd.line >= start.line
-        && adjustedEnd.line <= builtins.length loaded.lines;
+        && adjustedEnd.line <= loaded.lineCount;
     in
     {
       inherit

@@ -74,6 +74,16 @@ let
 
   splitLines = value: map stripCarriageReturn (splitLinesRaw value);
 
+  # Rendered rows are padded to align gutters and rails, which leaves trailing
+  # runs of spaces that only add diff noise. Applied per row, never to joined
+  # multi-line output.
+  trimTrailingSpaces =
+    value:
+    let
+      matched = builtins.match "(.*[^ ]|)[ ]*" value;
+    in
+    if matched == null then value else builtins.head matched;
+
   concatMap = function: values: concatLists (map function values);
 
   unique =
@@ -274,6 +284,7 @@ in
     sublist
     take
     takeAtMost
+    trimTrailingSpaces
     truncateDisplay
     unique
     ;
