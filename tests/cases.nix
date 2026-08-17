@@ -823,6 +823,15 @@ let
           })
         ]
       );
+  wideErrorReport = d.report.fromList (
+    builtins.genList (
+      index:
+      d.error {
+        code = "test.wide-${toString index}";
+        message = "a fairly long diagnostic message number ${toString index}";
+      }
+    ) 200
+  );
 
   malformedReport = {
     format = "nix-diagnostics";
@@ -1904,8 +1913,20 @@ in
   {
     name = "one global byte budget bounds rendered output";
     ok =
-      builtins.stringLength outputByteBudgetRendered < 1100
-      && contains "diagnostic omitted by output byte limit" outputByteBudgetRendered;
+      builtins.stringLength outputByteBudgetRendered <= 1024
+      && contains "diagnostic omitted by output byte limit" outputByteBudgetRendered
+      &&
+        builtins.all
+          (
+            budget:
+            builtins.stringLength (d.render.custom { maxOutputBytes = budget; } wideErrorReport) <= budget
+          )
+          [
+            1024
+            1500
+            2048
+            4096
+          ];
   }
   {
     name = "custom renderer options are normalized and clamped";

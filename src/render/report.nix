@@ -15,6 +15,8 @@ let
 
   selectRootIds = options: report: options.rootIds or report.roots;
 
+  separatorBytes = 2;
+
   renderWith =
     profile: overrides: value:
     let
@@ -22,7 +24,13 @@ let
       options = normalizeOptions profile overrides;
       requested = selectRootIds options report;
       selected = internal.take options.maxDiagnostics requested;
+      omissionFor =
+        count: (ansiLib.style options).note "... ${toString count} additional diagnostics omitted";
       loadedSources = internal.mapAttrs (_: sourceRenderer.load options) report.sources;
+      # The trailing omission line is part of the rendering, so its worst case
+      # is withheld from the budget up front rather than appended past it.
+      omissionAllowance =
+        builtins.stringLength (omissionFor (builtins.length requested)) + separatorBytes;
       rootState =
         builtins.foldl'
           (
@@ -31,12 +39,12 @@ let
               state // { omitted = state.omitted + 1; }
             else
               let
-                separatorBytes = if state.index == 0 then 0 else 2;
+                separator = if state.index == 0 then 0 else separatorBytes;
                 rendered = renderDiagnosticResult {
                   inherit report options loadedSources;
                   id = internal.safeString "<invalid-root>" id;
                   inherit (state) remaining;
-                  remainingBytes = internal.max 0 (state.remainingBytes - separatorBytes);
+                  remainingBytes = internal.max 0 (state.remainingBytes - separator);
                   topLevel = options.throwStyle && state.index == 0;
                 };
               in
@@ -49,17 +57,17 @@ let
           )
           {
             remaining = options.maxRenderedDiagnostics;
-            remainingBytes = options.maxOutputBytes;
+            remainingBytes = internal.max 0 (options.maxOutputBytes - omissionAllowance);
             index = 0;
             omitted = 0;
             rendered = [ ];
           }
           selected;
       omitted = builtins.length requested - builtins.length selected + rootState.omitted;
-      omission = (ansiLib.style options).note "... ${toString omitted} additional diagnostics omitted";
     in
     builtins.concatStringsSep "\n\n" (
-      rootState.rendered ++ (if omitted > 0 then [ omission ] else [ ])
+      builtins.filter (text: text != "") rootState.rendered
+      ++ (if omitted > 0 then [ (omissionFor omitted) ] else [ ])
     );
 
   default = renderWith profiles.default { };

@@ -78,11 +78,22 @@ let
       topLevel ? false,
     }:
     let
+      limitMarker = "... diagnostic output byte limit reached";
+      # Nothing may be emitted that the remaining budget does not cover, not
+      # even the marker explaining why output stopped.
+      fitText =
+        requestedText:
+        if builtins.stringLength requestedText <= remainingBytes then
+          requestedText
+        else if builtins.stringLength limitMarker <= remainingBytes then
+          limitMarker
+        else
+          "";
       leaf =
         requestedText:
         let
-          fits = builtins.stringLength requestedText <= remainingBytes;
-          text = if fits then requestedText else "... diagnostic output byte limit reached";
+          text = fitText requestedText;
+          fits = text == requestedText;
         in
         {
           inherit text;
@@ -92,13 +103,13 @@ let
     in
     if remaining <= 0 then
       {
-        text = "... diagnostic rendering limit reached";
+        text = fitText "... diagnostic rendering limit reached";
         remaining = 0;
         inherit remainingBytes;
       }
     else if remainingBytes <= 0 then
       {
-        text = "... diagnostic output byte limit reached";
+        text = "";
         remaining = 0;
         remainingBytes = 0;
       }
@@ -289,7 +300,7 @@ let
         includeOmission = omissionBytes <= relationState.remainingBytes;
         text =
           if !baseFits then
-            "... diagnostic omitted by output byte limit"
+            fitText "... diagnostic omitted by output byte limit"
           else
             builtins.concatStringsSep "\n" (
               baseLines ++ relationState.lines ++ (if includeOmission then omittedLines else [ ])
