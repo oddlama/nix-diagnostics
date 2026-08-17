@@ -17,7 +17,7 @@ nix_eval() {
     eval --impure --show-trace \
     --expr "
       let
-        root = builtins.toPath (builtins.getEnv \"NIX_DIAGNOSTICS_ROOT\");
+        root = /. + (builtins.getEnv \"NIX_DIAGNOSTICS_ROOT\");
         diagnostics = import (root + \"/src\");
         testCase = import (root + \"/tests/process/${case_name}.nix\");
       in

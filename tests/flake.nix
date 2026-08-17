@@ -25,7 +25,14 @@
       project = ../.;
       diagnostics = import ../src;
       testReport = import ./default.nix { inherit diagnostics; };
-      test = if testReport.ok then "ok\n" else throw "nix-diagnostics expression tests failed";
+      failedNames = builtins.map (case: case.name) (builtins.filter (case: !case.ok) testReport.tests);
+      test =
+        if testReport.ok then
+          "ok\n"
+        else
+          throw ''
+            nix-diagnostics expression tests failed:
+              ${builtins.concatStringsSep "\n  " failedNames}'';
       showcaseReport = import ../examples/showcase.nix { inherit diagnostics; };
       showcaseText = ''
         nix-diagnostics showcase (ANSI color, 120 columns)

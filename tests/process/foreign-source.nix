@@ -1,6 +1,6 @@
 { diagnostics }:
 let
-  root = builtins.toPath (builtins.getEnv "NIX_DIAGNOSTICS_ROOT");
+  root = /. + (builtins.getEnv "NIX_DIAGNOSTICS_ROOT");
   report = diagnostics.report.fromValue {
     format = "nix-diagnostics";
     version = 1;
