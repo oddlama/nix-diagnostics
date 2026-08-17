@@ -25,15 +25,15 @@ jobs:
         uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
         with:
           install_url: https://releases.nixos.org/nix/nix-${{ matrix.nix }}/install
-      - name: Check formatting
-        run: nix --accept-flake-config run 'path:.?dir=tests#format-check'
-      - name: Evaluate expression tests
-        run: nix --accept-flake-config eval --raw 'path:.?dir=tests#test'
+      # The suites are deliberately flake-free so they exercise the release
+      # under test rather than a pinned evaluator.
+      - name: Run expression tests
+        run: ./tests/run.sh
       - name: Run process tests
         run: ./tests/process/run.sh
-      - name: Run ANSI showcase
+      - name: Render the ANSI showcase
         run: |
-          nix run path:.#showcase > showcase.out
+          nix eval --raw 'path:.#showcase' > showcase.out
           grep -Fq 'showcase::provider::ambiguous' showcase.out
           grep -Fq $'\033[' showcase.out
 
@@ -48,12 +48,27 @@ jobs:
         uses: samueldr/lix-gha-installer-action@a0fee77b2a98bb7c5c0ed7ae6d6ad4903dbdad0d
       - name: Show evaluator version
         run: nix --version
-      - name: Evaluate expression tests with upstream Nix
-        run: nix --accept-flake-config run 'path:.?dir=tests#test'
+      # Lix has no pipe operators, so the pipe-syntax expression suite is
+      # delegated to the support flake's pinned upstream Nix. Everything else
+      # runs on Lix itself.
+      - name: Run expression tests with upstream Nix
+        run: nix run 'path:./tests#test'
       - name: Run process tests with Lix
         run: ./tests/process/run.sh
-      - name: Run ANSI showcase
+      - name: Render the ANSI showcase with Lix
         run: |
-          nix run path:.#showcase > showcase.out
+          nix eval --raw 'path:.#showcase' > showcase.out
           grep -Fq 'showcase::provider::ambiguous' showcase.out
           grep -Fq $'\033[' showcase.out
+
+  lint:
+    name: Formatting
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout v4, pinned to the tag commit.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install Nix
+        # cachix/install-nix-action v31, pinned to the dereferenced tag commit.
+        uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
+      - name: Check formatting
+        run: nix run 'path:./tests#format-check'

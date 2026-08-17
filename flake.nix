@@ -4,26 +4,16 @@
   inputs = { };
 
   outputs =
-    { self }:
+    { ... }:
     let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "x86_64-darwin"
-        "aarch64-darwin"
-      ];
-      testSupport = builtins.getFlake (
-        builtins.unsafeDiscardStringContext "path:${self}?dir=tests&narHash=${self.narHash}"
-      );
+      diagnostics = import ./src;
     in
     {
-      lib = import ./src;
+      lib = diagnostics;
 
-      apps = builtins.listToAttrs (
-        builtins.map (system: {
-          name = system;
-          value.showcase = testSupport.apps.${system}.showcase;
-        }) systems
-      );
+      # A rendered string rather than a runnable app, so this flake needs no
+      # inputs at all and no output forces the development subflake. Read it
+      # with `nix eval --raw <flake>#showcase`.
+      showcase = diagnostics.render.ansi (import ./examples/showcase.nix { inherit diagnostics; });
     };
 }

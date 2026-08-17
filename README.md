@@ -65,12 +65,10 @@ Add the standalone flake as an input:
 }
 ```
 
-The main flake has no inputs. Its test/showcase support is isolated in
-`tests/flake.nix`, so downstream consumers do not acquire nixpkgs through the
-library input. Only the `showcase` app reaches that support flake, and it does so
-lazily, so consuming `.lib` never evaluates or locks nixpkgs. Commands which
-enumerate every output, such as `nix flake show`, do force the app set and will
-therefore fetch nixpkgs. During development, consumers can substitute a local
+The main flake has no inputs and no output that reaches outside the library, so
+nothing a consumer evaluates — including `nix flake show` — can pull in nixpkgs.
+Development tooling is isolated in `tests/flake.nix`, which is a separate flake
+consumers never see. During development, consumers can substitute a local
 checkout without changing or relocking their declared input:
 
 ```sh
@@ -94,10 +92,12 @@ For a quick tour of colored multi-source labels, overlapping and nested
 multiline spans, causes, warnings, advice, help, notes, and suggestions:
 
 ```sh
-nix run github:oddlama/nix-diagnostics#showcase
+nix eval --raw github:oddlama/nix-diagnostics#showcase
 ```
 
-The showcase deliberately emits ANSI color and assumes a 120-column terminal.
+The showcase is a rendered string rather than a runnable app, so reading it pulls
+in nothing at all. It deliberately emits ANSI color and assumes a 120-column
+terminal.
 Library renderers never guess terminal capabilities; normal machine-facing and
 checked-value output remains colorless unless color is explicitly requested.
 
@@ -434,27 +434,37 @@ sensitive-source redaction. Each process case has a 30-second timeout when GNU
 `timeout` is available (`NIX_DIAGNOSTICS_TEST_TIMEOUT` overrides it):
 
 ```sh
-nix --accept-flake-config eval --json 'path:.?dir=tests#testReport'
-nix --accept-flake-config eval --raw 'path:.?dir=tests#test'
-./tests/process/run.sh
-nix --accept-flake-config run 'path:.?dir=tests#format-check'
+./tests/run.sh            # expression suite, on the ambient evaluator
+./tests/process/run.sh    # process suite
 ```
 
-On an evaluator without pipe-operator support, the test app runs the expression
-suite with the upstream Nix package pinned by the support flake:
+Both runners are deliberately flake-free: they need no inputs, always see the
+working tree rather than the last commit, and run on every supported release.
+For the machine-readable per-case report:
 
 ```sh
-nix --accept-flake-config run 'path:.?dir=tests#test'
+nix eval --impure --json --expr 'import ./tests { diagnostics = import ./src; }'
 ```
+
+Development tooling that needs nixpkgs lives in the `tests/` support flake, which
+pins its own nixpkgs and locates the repository through `NIX_DIAGNOSTICS_ROOT`
+(defaulting to the working directory):
+
+```sh
+nix run 'path:./tests#test'           # expression suite under pinned upstream Nix
+nix run 'path:./tests#process-tests'  # process suite under pinned upstream Nix
+nix run 'path:./tests#format-check'   # nixfmt over every tracked Nix file
+nix run 'path:./tests#benchmark'      # comparative evaluator profiling
+```
+
+The `#test` app exists for evaluators without pipe-operator support, currently
+Lix: the suite uses pipe syntax, so Lix runs everything else natively and
+delegates only this to the pinned upstream Nix.
 
 Comparative evaluator profiling lives in [`benchmarks/`](./benchmarks/README.md).
 The standard-library runner uses isolated evaluator processes, warmups, repeated
 samples, `--no-eval-cache`, GNU `time`, and records wall/RSS distributions without
 creating a CI timing threshold.
 
-`nix flake check 'path:.?dir=tests'` may still be used as a structural support-flake
-check, but it does not force the custom `testReport` and `test` outputs. Run the
-commands above when you actually want to know whether the tests pass. GitHub
-Actions runs expression tests directly on the supported Nix versions. The Lix lane
-runs the pipe-free process suite with Lix and delegates only the pipe-syntax
-expression suite to the support flake's pinned upstream Nix.
+GitHub Actions runs both suites directly on each supported Nix release, so they
+exercise that release rather than a pinned evaluator, and checks formatting once.

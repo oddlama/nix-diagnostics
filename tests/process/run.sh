@@ -35,6 +35,19 @@ expect_in() {
   fi
 }
 
+# `builtins.warn` output is prefixed by the evaluator, not by the library: Nix
+# writes `evaluation warning:` and Lix writes `warning:`. Assert only that the
+# rendered text reached a warning line.
+expect_warning() {
+  local needle="$1"
+  local file="$2"
+  if ! grep -Fq -- "warning: $needle" "$file"; then
+    echo "expected a warning line containing '$needle' in $file" >&2
+    sed 's/^/| /' "$file" >&2
+    exit 1
+  fi
+}
+
 if nix_eval error >"$tmp/error.stdout" 2>"$tmp/error.stderr"; then
   echo "error case unexpectedly succeeded" >&2
   exit 1
@@ -47,7 +60,7 @@ expect_in "error[process.second-error]: independent second error" "$tmp/error.st
 
 nix_eval warning >"$tmp/warning.stdout" 2>"$tmp/warning.stderr"
 expect_in "42" "$tmp/warning.stdout"
-expect_in "evaluation warning: [process.warning] process-level warning" "$tmp/warning.stderr"
+expect_warning "[process.warning] process-level warning" "$tmp/warning.stderr"
 
 if nix_eval sensitive >"$tmp/sensitive.stdout" 2>"$tmp/sensitive.stderr"; then
   echo "sensitive error case unexpectedly succeeded" >&2

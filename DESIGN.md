@@ -41,8 +41,10 @@ Desired properties:
 The implementation is an independently evaluable standalone flake. It is
 Quiver's only product input, has no inputs of its own, and does not import Quiver
 implementation modules. A separate `tests/flake.nix` pins nixpkgs for development
-scripts and upstream-Nix expression tests; the main flake reaches it lazily only
-when forwarding the showcase app, so downstream input graphs remain empty.
+tooling; the main flake has no output which reaches it, so downstream input
+graphs remain empty even under commands that enumerate every output. The test
+suites themselves are flake-free shell runners, so they exercise whichever
+evaluator release is under test rather than a pinned one.
 Quiver pins the upstream repository and uses an ephemeral
 local input override while developing both projects together.
 

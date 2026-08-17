@@ -20,9 +20,13 @@ for user-facing behavior before changing public data shapes or rendering policy.
 - `tests/cases.nix` is the pipe-syntax expression suite.
 - `tests/process/` verifies real evaluator stderr, warnings, throws, exit status,
   and source authority without pipe syntax.
-- `tests/flake.nix` is dependency-isolated support infrastructure. It is selected
-  as `path:.?dir=tests`, pins nixpkgs, and supplies test/showcase/benchmark apps.
-- `examples/showcase.nix` is the diverse report rendered by `nix run .#showcase`.
+- `tests/run.sh` and `tests/process/run.sh` are the flake-free suite runners; they
+  work on every supported evaluator and see the working tree.
+- `tests/flake.nix` is dependency-isolated tooling, selected as `path:./tests`. It
+  pins nixpkgs and locates the repository through `NIX_DIAGNOSTICS_ROOT`, never
+  through `../`, so it stays addressable without a `dir` flake parameter.
+- `examples/showcase.nix` is the diverse report behind the `showcase` flake
+  output, read with `nix eval --raw <flake>#showcase`.
 - `benchmarks/` contains comparative isolated-process evaluator profiling.
 - `.github/workflows/ci.yml` pins actions and tests Nix 2.24.14, Nix 2.31.3, and
   current stable Lix.
@@ -33,8 +37,11 @@ for user-facing behavior before changing public data shapes or rendering policy.
   builtins.
 - nixpkgs, Python, GNU time, and packaged upstream Nix belong only to the
   `tests/flake.nix` support boundary.
-- The main showcase app lazily forwards the support-flake app with
-  `builtins.getFlake`; merely consuming `.lib` does not evaluate or lock nixpkgs.
+- The main flake exposes only `lib` and the rendered `showcase` string, so no
+  output it has can reach the support flake or lock nixpkgs.
+- No flake reference may use `?dir=`: Nix before 2.25 rejects it on `path:` refs
+  and Lix rejects it on `git:` refs, so there is no spelling that works on every
+  supported evaluator.
 - Do not introduce nixpkgs `lib`, overlays, `callPackage`, or external runtime
   commands into `src/`.
 - Pipe operators are intentionally confined to `tests/cases.nix`. Library and
@@ -77,14 +84,17 @@ for user-facing behavior before changing public data shapes or rendering policy.
 From the repository root:
 
 ```sh
-nix --accept-flake-config eval --json 'path:.?dir=tests#testReport'
-nix --accept-flake-config eval --raw 'path:.?dir=tests#test'
-nix --accept-flake-config run 'path:.?dir=tests#test' # upstream-Nix runner
-nix --accept-flake-config run 'path:.?dir=tests#format-check'
-./tests/process/run.sh
-nix --accept-flake-config run path:.#showcase
-nix --accept-flake-config flake check 'path:.?dir=tests'
+./tests/run.sh                        # expression suite
+./tests/process/run.sh                # process suite
+nix run 'path:./tests#test'           # expression suite under pinned upstream Nix
+nix run 'path:./tests#format-check'
+nix eval --raw 'path:.#showcase'
+nix eval --impure --json --expr 'import ./tests { diagnostics = import ./src; }'
 ```
+
+Changes to flake plumbing or process assertions must be checked against Nix
+2.24, Nix 2.31, and current Lix, which disagree about flake reference syntax and
+about the prefix `builtins.warn` output carries.
 
 Also run Nixfmt, Statix, and Deadnix over changed Nix modules when available; the
 tree is expected to stay clean under all three. Profiling is comparative, uses

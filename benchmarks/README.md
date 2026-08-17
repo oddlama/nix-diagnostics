@@ -15,7 +15,7 @@ or through the dependency-isolated test-support flake:
 
 ```sh
 ./benchmarks/run.py --output benchmark-results.json
-nix run 'path:.?dir=tests#benchmark' -- --output benchmark-results.json
+nix run 'path:./tests#benchmark' -- --output benchmark-results.json
 ```
 
 Run a quick focused comparison:
