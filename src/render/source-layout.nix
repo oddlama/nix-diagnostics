@@ -49,6 +49,19 @@ let
       rails = railCharacters options.charset;
       windows = if valid then makeWindows options loaded.lineCount sorted else [ ];
 
+      # Both the alignment guard and the rendering must prepare lines with
+      # exactly these options, or the guard can pass while the rows clip.
+      windowLineOptions =
+        window:
+        options
+        // {
+          maxLineBytes = internal.min options.maxLineBytes (
+            internal.max 16 (
+              options.width - internal.decimalWidth window.end - builtins.length window.labels - 4
+            )
+          );
+        };
+
       renderWindow =
         window:
         let
@@ -57,10 +70,7 @@ let
           ) (builtins.length window.labels);
           railWidth = builtins.length windowLabels;
           lineWidth = internal.decimalWidth window.end;
-          contentWidth = internal.max 16 (options.width - lineWidth - railWidth - 4);
-          lineOptions = options // {
-            maxLineBytes = internal.min options.maxLineBytes contentWidth;
-          };
+          lineOptions = windowLineOptions window;
           firstInfo = builtins.head windowLabels;
           inherit (firstInfo) location;
           header = "  ${paint.gutter chars.arrow} ${
@@ -181,20 +191,28 @@ let
           )
         );
 
-      startLinesFit =
-        if !valid then
-          false
-        else
-          builtins.all (
-            info:
-            let
-              rawLine = builtins.elemAt loaded.lines (info.start.line - 1);
-              maximum = internal.max 16 (options.width - internal.decimalWidth info.adjustedEnd.line - 12);
-            in
-            builtins.stringLength rawLine <= maximum
-          ) sorted;
+      # A source row is prepared once from the first label starting on it, while
+      # every marker re-prepares with its own focus. Merged markers are only
+      # unambiguous when those agree, so compare the prepared rows directly
+      # rather than predicting clipping from the raw byte length: the prediction
+      # missed both tab expansion and a configured maxLineBytes narrower than
+      # the window.
+      windowAligned =
+        window:
+        let
+          lineOptions = windowLineOptions window;
+        in
+        builtins.all (
+          info:
+          let
+            rawLine = builtins.elemAt loaded.lines (info.start.line - 1);
+            starting = builtins.filter (other: other.start.line == info.start.line) window.labels;
+            reference = text.prepareLine lineOptions ((builtins.head starting).start.column - 1) rawLine;
+          in
+          (text.prepareLine lineOptions (info.start.column - 1) rawLine).text == reference.text
+        ) window.labels;
     in
-    if !valid || !startLinesFit then
+    if !valid || !builtins.all windowAligned windows then
       null
     else
       builtins.concatStringsSep "\n" (builtins.map renderWindow windows);

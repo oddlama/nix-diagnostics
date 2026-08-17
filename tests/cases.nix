@@ -1308,6 +1308,55 @@ let
   );
   renderedRows = value: builtins.filter builtins.isString (builtins.split "\n" value);
 
+  # Two labels start on the same long line, so a merged layout may only be used
+  # when neither marker's view of that line is clipped differently.
+  sameLineClipSource = d.source.inline {
+    name = "clip.nix";
+    content = "alpha = ${builtins.concatStringsSep "" (builtins.genList (_: "x") 200)} omega;\n";
+  };
+  sameLineClipReport = d.report.fromList [
+    (
+      d.error {
+        code = "test.same-line-clip";
+        message = "two labels on one long line";
+      }
+      |> d.diagnostic.withLabel (
+        d.label.primary {
+          source = sameLineClipSource;
+          span = d.span.range {
+            start = {
+              line = 1;
+              column = 1;
+            };
+            end = {
+              line = 1;
+              column = 6;
+            };
+          };
+          message = "start";
+        }
+      )
+      |> d.diagnostic.withLabel (
+        d.label.secondary {
+          source = sameLineClipSource;
+          span = d.span.range {
+            start = {
+              line = 1;
+              column = 210;
+            };
+            end = {
+              line = 1;
+              column = 215;
+            };
+          };
+          message = "end";
+        }
+      )
+    )
+  ];
+  sameLineClipRendered = d.render.default sameLineClipReport;
+  narrowLineBytesRendered = d.render.custom { maxLineBytes = 24; } sameLineClipReport;
+
   structuredSuggestion = d.suggestion.make {
     message = "replace it";
     applicability = "definitely";
@@ -1718,6 +1767,20 @@ in
   {
     name = "unavailable byte spans retain location information";
     ok = contains "hidden.bin:byte 2+3" (d.render.default hiddenByteReport);
+  }
+  {
+    # Each fallback snippet prepares its line once, so its marker is aligned by
+    # construction; a merged layout would have to clip the line two ways.
+    name = "differently clipped start lines fall back to separate snippets";
+    ok =
+      countMatches "clip\\.nix:1:1\n" sameLineClipRendered == 1
+      && contains "clip.nix:1:210" sameLineClipRendered
+      && contains "───── start" sameLineClipRendered
+      && contains "───── end" sameLineClipRendered
+      && contains "clip.nix:1:210" narrowLineBytesRendered
+      && contains "1 │ alpha = xxxxxxxxxx..." narrowLineBytesRendered
+      && contains "───── start" narrowLineBytesRendered
+      && contains "───── end" narrowLineBytesRendered;
   }
   {
     name = "a trailing newline does not add a phantom source line";
