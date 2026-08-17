@@ -35,13 +35,16 @@ let
         if internal.safeString base.color (raw.color or base.color) == "ansi" then "ansi" else "never";
       width = boundedInt 40 240 base.width (raw.width or base.width);
       snippets = internal.safeBool base.snippets (raw.snippets or base.snippets);
+      # Reading declared files is an authority, so only the exact opt-in value
+      # grants it. Every unrecognized value falls back to embedded content.
       sourceLoading =
         if
-          internal.safeString base.sourceLoading (raw.sourceLoading or base.sourceLoading) == "embedded-only"
+          internal.safeString base.sourceLoading (raw.sourceLoading or base.sourceLoading)
+          == "declared-files"
         then
-          "embedded-only"
+          "declared-files"
         else
-          "declared-files";
+          "embedded-only";
       contextLines = boundedInt 0 100 base.contextLines (raw.contextLines or base.contextLines);
       tabWidth = boundedInt 1 16 base.tabWidth (raw.tabWidth or base.tabWidth);
       maxDiagnostics = boundedInt 1 1000 base.maxDiagnostics (raw.maxDiagnostics or base.maxDiagnostics);

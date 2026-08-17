@@ -178,6 +178,9 @@ let
     sourceLoading = "declared-files";
   } (d.report.fromValue policyFileReport);
   trustedFileProfileRendered = d.render.files (d.report.fromValue policyFileReport);
+  unrecognizedLoadingRendered = d.render.custom {
+    sourceLoading = "off";
+  } (d.report.fromValue policyFileReport);
   guardedFileReport = builtins.tryEval (
     d.guard {
       report = policyFileReport;
@@ -1383,6 +1386,12 @@ in
       contains "broken = 123;" declaredFileRendered
       && contains "broken = 123;" trustedFileProfileRendered
       && !guardedFileReport.success;
+  }
+  {
+    name = "unrecognized source loading policies never grant read authority";
+    ok =
+      contains "file source loading disabled" unrecognizedLoadingRendered
+      && !contains "broken = 123;" unrecognizedLoadingRendered;
   }
   {
     name = "source hash mismatches suppress stale excerpts";
