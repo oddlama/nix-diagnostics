@@ -67,8 +67,11 @@ Add the standalone flake as an input:
 
 The main flake has no inputs. Its test/showcase support is isolated in
 `tests/flake.nix`, so downstream consumers do not acquire nixpkgs through the
-library input. During development, consumers can substitute a local checkout
-without changing or relocking their declared input:
+library input. Only the `showcase` app reaches that support flake, and it does so
+lazily, so consuming `.lib` never evaluates or locks nixpkgs. Commands which
+enumerate every output, such as `nix flake show`, do force the app set and will
+therefore fetch nixpkgs. During development, consumers can substitute a local
+checkout without changing or relocking their declared input:
 
 ```sh
 nix eval \
@@ -227,7 +230,10 @@ report producer. A dangling cause, related
 diagnostic, label/context/edit source, or causal cycle therefore becomes a
 protocol diagnostic rather than silently disappearing.
 Only diagnostics reachable from `report.roots` through cause or related edges are
-active; unreachable registry entries neither block nor render.
+active; unreachable registry entries neither block nor render. A graph too large
+or too deep to traverse within the exported `report.graphLimits` reports
+`diagnostics::graph-limit` as a warning, so validation being incomplete never
+turns an otherwise clean report into a thrown error.
 
 `guard` is not an exception catcher for its payload. If otherwise unstructured
 code throws after a clean report, its native Nix error remains visible.
@@ -255,6 +261,10 @@ Native labels, suggestion edits, and structured contexts accept either a source
 descriptor or an explicitly registered source ID. Descriptors are collected into
 the report registry automatically. `d.context.make` normalizes optional `source`,
 `span`, and `label` references while retaining bounded JSON-safe producer fields.
+Renderers show a context frame's `message` and the location of its own
+`source`/`span` or its `label`, and describe a frame carrying only a location by
+that location. Remaining producer fields stay machine-readable and are not
+rendered, so a frame with neither a message nor a location produces no output.
 
 Reports are intentionally easy to compose:
 
@@ -303,22 +313,46 @@ d.render.compact report    # Short source-free summaries
 d.render.files report      # Trusted declared paths, no color
 d.render.ansiFiles report  # Trusted declared paths plus ANSI color
 d.render.custom {
+  mode = "graphical";             # graphical | narrated | compact
+  charset = "unicode";            # unicode | ascii
   color = "ansi";                 # ansi | never
   width = 120;                    # deterministic, never autodetected
+  snippets = true;                # false renders source-free summaries
+  tabWidth = 4;
   contextLines = 2;
-  maxDiagnostics = 100;
-  maxRenderedDiagnostics = 500;  # roots plus nested relations
+  rootIds = [ "diagnostic-0" ];   # render only these roots
+  throwStyle = false;             # drop the severity prefix on the first root
+  sourceLoading = "declared-files"; # explicit authority to read declared paths
+
+  maxDiagnostics = 100;           # roots selected for rendering
+  maxRenderedDiagnostics = 500;   # roots plus nested relations
   maxOutputBytes = 1048576;       # one budget across the complete rendering
+  maxRelatedDepth = 16;
   maxLabelsPerDiagnostic = 64;
+  maxRelationsPerDiagnostic = 128;
+  maxNotesPerDiagnostic = 32;
+  maxHelpPerDiagnostic = 32;
+  maxContextsPerDiagnostic = 64;
+  maxSuggestionsPerDiagnostic = 32;
   maxSuggestionEditsPerSuggestion = 8;
   maxSourceLines = 24;
-  sourceLoading = "declared-files"; # explicit authority to read declared paths
+  maxLineBytes = 4096;
+  maxTextBytes = 8192;
+  maxUnderline = 120;
 } report
 ```
 
+Every option is optional and is normalized against the selected profile.
+Unrecognized values fall back to the profile's value rather than to whichever
+setting happens to be more permissive: in particular any `sourceLoading` other
+than the exact string `declared-files` means `embedded-only`.
+
 Rendering options are normalized and clamped to hard safety ceilings. One global
 byte budget is consumed across roots, nested relations, and their formatting, in
-addition to the global diagnostic-count budget. Collection and source-window truncation is explicit. Labels from the same source
+addition to the global diagnostic-count budget; rendered output never exceeds
+`maxOutputBytes`, because the trailing omission line is reserved from the budget
+and no truncation marker is emitted that the remainder cannot cover.
+Collection and source-window truncation is explicit. Labels from the same source
 share overlapping or adjacent windows, with heavy primary and light secondary
 rails for same-line, nested, and multiline spans. Long multiline spans retain
 both endpoints and explicitly omit their interior when necessary. Rail batches
@@ -355,10 +389,20 @@ The current public surface is grouped into a few small namespaces:
   `report.toJSON`, `report.isValue`, `report.combine`, and graph validation helpers;
   `report.admissionLimits`, `report.extensionLimits`, `report.jsonLimits`, and
   `report.graphLimits` expose the structural safety envelopes
+- `report.errors`, `report.warnings`, `report.advice`, and `report.severityIds`
+  for severity queries; `report.reachableIds`, `report.diagnosticIds`, and
+  `report.withRoots` for graph selection
 - `render.default`, `render.ansi`, `render.ascii`, `render.narrated`,
   `render.compact`, `render.files`, `render.ansiFiles`, and `render.custom`, plus
   configurable `render.forThrowWith` and `render.forWarningWith`
 - `guard`, with optional `renderOptions`
+
+Names ending in `Of` (`report.severityIdsOf`, `report.rootIdsBySeverityOf`,
+`report.withValidationOf`) take an already-normalized report and skip
+re-admitting it. They exist so `guard` and the renderers normalize once; prefer
+the plain names, which accept any report value. Everything else reachable from
+these namespaces — wire helpers, renderer profiles, the emergency renderer — is
+an implementation detail rather than a supported surface.
 
 Normalized reports use the format name `nix-diagnostics`, currently at protocol
 version `1`. Public constructors contain malformed outer values and return

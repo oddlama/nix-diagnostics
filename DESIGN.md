@@ -279,6 +279,9 @@ text.
 - `help`: actionable remediation text.
 - `context`: producer-supplied operation frames, each optionally carrying a
   normalized source/span or label reference plus bounded JSON-safe fields.
+  Renderers show the frame's `message` and the location of its source/span or
+  label; a frame carrying only a location is described by that location. The
+  remaining fields are machine-readable data and are not rendered.
 
 Quiver maps a blocked computation's `blockedBy` IDs to generic causal edges and
 also retains the explicit relation in namespaced `data.quiver` if tooling needs to
@@ -312,7 +315,11 @@ report-local IDs. It also normalizes spans/replacements and admits only SHA-256
 expected hashes. Requested `machine` applicability is downgraded to `maybe` when
 there are no edits or any edit lacks an expected hash. Graphical and narrated
 renderers show bounded applicability, location, and replacement previews; compact
-rendering retains only the summary. Rendering never applies an edit. An editing
+rendering retains only the summary. A preview resolves an edit's span against
+source content only when the source's snippet policy permits reading it and the
+edit's own `expectedHash` still matches that content; otherwise it degrades to
+the edit's declared byte location rather than pointing at a stale position.
+Rendering never applies an edit. An editing
 tool must validate every expected hash
 against current content before applying machine edits and must reject overlapping edits unless it defines an
 explicit ordering policy.
@@ -347,6 +354,16 @@ Combining reports deduplicates compatible sources and deterministically renames 
 rewriting labels, suggestion edits, and known context references. Diagnostic-ID
 collisions use the same rule and rewrite roots, causes, and related edges. Opaque
 namespaced extension data is never heuristically rewritten.
+
+Deduplicating a diagnostic requires comparing values whose own cause and related
+references have already been rewritten, which the renaming plan has not decided
+yet. An entry whose references are about to be renamed is therefore not
+comparable and never deduplicates: the set of such entries is seeded with those
+which already differ and grown through inbound references until it settles.
+Growth is monotone over a finite key set, so it terminates, and
+over-approximating costs deduplication rather than correctness. Comparing
+unrewritten values instead would merge two structurally identical parents whose
+causes differ, silently orphaning one cause and re-attributing its parent.
 
 ### 4.2 Span forms
 
@@ -542,6 +559,7 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
 
 ```nix
 {
+  mode = "graphical";        # graphical | narrated | compact
   charset = "unicode";       # unicode | ascii
   color = "never";           # never | ansi
   width = 120;                # explicit; never terminal-detected
@@ -549,6 +567,8 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
   snippets = true;
   sourceLoading = "embedded-only"; # embedded-only | declared-files
   tabWidth = 4;
+  rootIds = null;             # optional explicit root selection
+  throwStyle = false;         # omit the severity prefix on the first root
   maxDiagnostics = 100;
   maxRenderedDiagnostics = 500; # global roots + nested relations
   maxOutputBytes = 1048576;      # complete rendered report
@@ -556,17 +576,30 @@ Options are explicit because pure evaluation cannot inspect terminal capabilitie
   maxLabelsPerDiagnostic = 64;
   maxRelationsPerDiagnostic = 128;
   maxNotesPerDiagnostic = 32;
+  maxHelpPerDiagnostic = 32;
+  maxContextsPerDiagnostic = 64;
+  maxSuggestionsPerDiagnostic = 32;
+  maxSuggestionEditsPerSuggestion = 8;
   maxSourceLines = 24;
   maxLineBytes = 4096;
   maxTextBytes = 8192;
+  maxUnderline = 120;
 }
 ```
 
+Every option is normalized against the selected profile, and an unrecognized
+value falls back to that profile rather than to the more permissive setting.
+`sourceLoading` is the case that matters: anything other than the exact string
+`declared-files` means `embedded-only`, so a typo withholds file-read authority
+instead of granting it.
+
 Foreign admission and graph validation are bounded by separately exported hard
 limits. Admission bounds registry and field sizes before normalization; graph
-limits cover active diagnostics, edges, causal depth, and findings. Reaching a limit produces a blocking
-`diagnostics::graph-limit` issue instead of allowing validation itself to exhaust
-the evaluator.
+limits cover active diagnostics, edges, causal depth, and findings. Reaching a
+limit stops the traversal and reports `diagnostics::graph-limit` instead of
+allowing validation itself to exhaust the evaluator. That issue is a warning:
+an exhausted budget means validation is incomplete, not that the report is
+invalid, so a report carrying no errors of its own still passes a guard.
 
 The three limit families protect different boundaries. Generous admission limits
 stop mechanically generated or decoded pathological structures before deep
@@ -575,7 +608,10 @@ Renderer limits protect terminals and logs from flooding and are therefore the
 only limits expected to produce ordinary omission messages. Options are
 normalized and clamped; global diagnostic-count and byte budgets are consumed
 sequentially across roots and nested relations, preventing a highly shared or
-branching graph from expanding exponentially or producing unbounded output. Messages, codes,
+branching graph from expanding exponentially or producing unbounded output. The
+byte budget is exact rather than approximate: the trailing omission line is
+reserved before rendering begins, and a marker explaining that output stopped is
+itself emitted only if the remaining budget covers it. Messages, codes,
 notes, help, context, suggestion summaries, URLs, and label text have individual
 byte limits in addition to collection limits. Single-line rendered fields and source
 rows neutralize terminal and directional control characters. Byte ceilings never
@@ -601,7 +637,9 @@ A useful renderer is feasible with builtins:
    spans, and state how many interior/context lines were omitted.
 8. Conservatively fall back to separate snippets for invalid spans, restricted
    snippets, or start lines whose horizontal clipping would make merged markers
-   ambiguous.
+   ambiguous. That last decision compares the prepared rows a merged layout
+   would actually emit rather than predicting clipping from a raw byte length,
+   so tab expansion and a narrow configured line cap are both accounted for.
 9. Render additional source groups/windows under the same diagnostic, then
    traverse causes and related diagnostics with visited/depth guards.
 10. Append notes, help, URLs, and bounded structured suggestion edit previews.
@@ -612,7 +650,12 @@ rather than globally optimal; it does not try to minimize crossing rails as a
 full terminal UI would.
 
 Source content is read only from normalized source descriptors and only when
-source/label snippet policy allows it. The default renderer and guard admit only
+source/label snippet policy allows it. Every consumer which resolves a source —
+label rendering, merged layouts, and suggestion edit previews alike — goes
+through one resolution helper, so no renderer can load content the policy
+withholds. A declared path is foreign data and may not be a usable absolute
+path, so its shape is checked before it is probed; `builtins.pathExists` raises
+an error `tryEval` cannot catch on a relative or empty string. The default renderer and guard admit only
 embedded content. Reading a declared file origin is an explicit authority granted
 by a trusted caller through renderer or guard options; a wire report can never
 grant that authority to itself. A declared source hash is a lowercase SHA-256
@@ -653,7 +696,8 @@ Golden tests should cover:
 - long ranges whose interior is omitted while both endpoints remain visible
 - primary/secondary rail distinctions in Unicode, ASCII, and ANSI profiles
 - several source files in one diagnostic
-- CRLF and blank final lines
+- CRLF, and content ending in a newline without a phantom final line
+- rows free of trailing whitespace
 - tabs
 - Unicode source before/inside a label
 - long lines without unsafe byte truncation

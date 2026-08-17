@@ -53,9 +53,22 @@ for user-facing behavior before changing public data shapes or rendering policy.
   control flow. `builtins.tryEval` cannot recover exception text or traces and is
   not a universal evaluator exception boundary.
 - Rendering defaults to `sourceLoading = "embedded-only"`. Declared file reads
-  require explicit trusted authority.
+  require explicit trusted authority. Option normalization must fail closed:
+  only an exact opt-in value grants an authority, never "anything but the safe
+  value".
+- Resolve sources through `data.resolve` so snippet policy is checked wherever
+  content is loaded. A declared path's shape must be validated before probing it;
+  `builtins.pathExists` raises errors `tryEval` cannot catch.
 - Keep admission, graph, renderer-output, and source-authority limits conceptually
-  separate. Truncation and omissions must be explicit.
+  separate. Truncation and omissions must be explicit. Renderer budgets are
+  exact: reserve space for omission markers rather than appending past a limit.
+  Graph traversal budgets mean validation is incomplete, so they warn rather
+  than block.
+- Charset-dependent characters belong in `text.characters`, never inline; the
+  ASCII profiles are asserted to be printable ASCII in full.
+- Public functions normalize whatever they are given. The `*Of` variants take an
+  already-normalized report and exist so `guard` and the renderers normalize
+  once; never call them with unnormalized input.
 - Preserve the exact last-resort string:
   `[diagnostics::render-failed] diagnostic rendering failed`.
 
@@ -72,9 +85,9 @@ nix --accept-flake-config run path:.#showcase
 nix --accept-flake-config flake check 'path:.?dir=tests'
 ```
 
-Also run Statix and Deadnix over changed Nix modules when available. Profiling is
-comparative, uses repeated isolated processes, and must not become a brittle CI
-timing threshold.
+Also run Nixfmt, Statix, and Deadnix over changed Nix modules when available; the
+tree is expected to stay clean under all three. Profiling is comparative, uses
+repeated isolated processes, and must not become a brittle CI timing threshold.
 
 ## Change discipline
 
