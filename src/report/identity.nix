@@ -41,20 +41,75 @@ let
     else
       "${hashCandidate}-${toString (builtins.length (builtins.attrNames used))}";
 
-  # Build a report-local renaming plan. Compatible entries deduplicate. A
-  # conflicting right-hand entry receives a deterministic ID and all known
-  # references in that report are rewritten before insertion.
+  diagnosticReferences =
+    value:
+    if !builtins.isAttrs value then
+      [ ]
+    else
+      internal.idsOnly (value.causes or [ ]) ++ internal.idsOnly (value.related or [ ]);
+
+  # Deduplication compares candidates before their own cause and related
+  # references have been rewritten, so an entry whose references are about to be
+  # renamed is not comparable yet and must never deduplicate. Seed that set with
+  # the entries which already differ, then grow it through inbound references
+  # until it settles. Growth is monotone over a finite key set, so it always
+  # terminates; over-approximating only costs deduplication, never correctness.
+  incomparableDiagnostics =
+    left: right:
+    let
+      names = builtins.attrNames right;
+      seed = builtins.listToAttrs (
+        builtins.concatMap (
+          name:
+          if builtins.hasAttr name left && !equivalent left.${name} right.${name} then
+            [
+              {
+                inherit name;
+                value = true;
+              }
+            ]
+          else
+            [ ]
+        ) names
+      );
+      grow =
+        remaining: marked:
+        let
+          next = builtins.foldl' (
+            state: name:
+            if
+              builtins.hasAttr name state
+              || !builtins.hasAttr name left
+              || !builtins.any (reference: builtins.hasAttr reference marked) (diagnosticReferences right.${name})
+            then
+              state
+            else
+              state
+              // {
+                "${name}" = true;
+              }
+          ) marked names;
+        in
+        if remaining <= 0 || next == marked then next else grow (remaining - 1) next;
+    in
+    grow (builtins.length names) seed;
+
+  # Build a report-local renaming plan. Compatible entries deduplicate unless
+  # `blocked` marks them as not yet comparable. A conflicting right-hand entry
+  # receives a deterministic ID and all known references in that report are
+  # rewritten before insertion.
   planNamespace =
-    namespace: left: right:
+    namespace: blocked: left: right:
     builtins.foldl'
       (
         state: requested:
         let
           value = right.${requested};
+          comparable = !builtins.hasAttr requested blocked;
           target =
-            if !builtins.hasAttr requested state.used then
+            if comparable && !builtins.hasAttr requested state.used then
               requested
-            else if equivalent state.used.${requested} value then
+            else if comparable && equivalent state.used.${requested} value then
               requested
             else
               freshId namespace state.used requested value;
@@ -220,6 +275,7 @@ in
     assignEntries
     assignEntriesStrict
     fingerprint
+    incomparableDiagnostics
     mapReference
     planNamespace
     rewriteDiagnosticIds

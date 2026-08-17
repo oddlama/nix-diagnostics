@@ -21,6 +21,7 @@ let
     assignEntries
     assignEntriesStrict
     fingerprint
+    incomparableDiagnostics
     mapReference
     planNamespace
     rewriteDiagnosticIds
@@ -220,11 +221,14 @@ let
     result: nextValue:
     let
       next = normalize nextValue;
-      sourcePlan = planNamespace "source" result.sources next.sources;
+      sourcePlan = planNamespace "source" { } result.sources next.sources;
       sourceRewritten = internal.mapAttrs (
         _: rewriteDiagnosticSources sourcePlan.mapping
       ) next.diagnostics;
-      diagnosticPlan = planNamespace "diagnostic" result.diagnostics sourceRewritten;
+      diagnosticPlan =
+        planNamespace "diagnostic" (incomparableDiagnostics result.diagnostics sourceRewritten)
+          result.diagnostics
+          sourceRewritten;
       rewrittenDiagnostics = internal.mapAttrs (
         _: rewriteDiagnosticIds diagnosticPlan.mapping
       ) diagnosticPlan.additions;

@@ -39,8 +39,7 @@ let
       # grants it. Every unrecognized value falls back to embedded content.
       sourceLoading =
         if
-          internal.safeString base.sourceLoading (raw.sourceLoading or base.sourceLoading)
-          == "declared-files"
+          internal.safeString base.sourceLoading (raw.sourceLoading or base.sourceLoading) == "declared-files"
         then
           "declared-files"
         else

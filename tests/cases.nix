@@ -1101,6 +1101,34 @@ let
   rewrittenRoot = collidingGraphCombined.diagnostics.${rewrittenRootId};
   rewrittenCauseId = builtins.head rewrittenRoot.causes;
 
+  # The roots are byte-identical and only their causes differ, so comparing the
+  # roots before their cause references are rewritten would merge them and
+  # silently orphan the second cause.
+  sharedRootReport =
+    suffix:
+    d.report.make {
+      diagnostics = [
+        (d.error {
+          id = "cause";
+          code = "test.shared-cause";
+          message = "${suffix} underlying failure";
+        })
+        (d.error {
+          id = "root";
+          code = "test.shared-root";
+          message = "identical root message";
+          causes = [ "cause" ];
+        })
+      ];
+      roots = [ "root" ];
+    };
+  sharedRootCombined = d.report.combine [
+    (sharedRootReport "first")
+    (sharedRootReport "second")
+  ];
+  sharedRootRendered = d.render.default sharedRootCombined;
+  sharedRootReachable = d.report.reachableIds sharedRootCombined;
+
   relatedA = d.error {
     id = "related-a";
     code = "test.related";
@@ -1817,6 +1845,16 @@ in
       && rewrittenCauseId != "cause"
       && collidingGraphCombined.diagnostics.${rewrittenCauseId}.message == "second cause"
       && (d.report.validate collidingGraphCombined).ok;
+  }
+  {
+    name = "combining preserves distinct causes under identical parents";
+    ok =
+      builtins.length sharedRootCombined.roots == 2
+      && builtins.length (builtins.attrNames sharedRootCombined.diagnostics) == 4
+      && builtins.length sharedRootReachable == 4
+      && contains "first underlying failure" sharedRootRendered
+      && contains "second underlying failure" sharedRootRendered
+      && (d.report.validate sharedRootCombined).ok;
   }
   {
     name = "combining compatible reports deduplicates their entries";
