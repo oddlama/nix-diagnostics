@@ -222,6 +222,26 @@ let
       if message == null then "" else ": ${labelPaint message}"
     );
 
+  # Describe a bare source/span reference which is not a label, such as the one
+  # a structured context frame may carry.
+  locationOf =
+    {
+      report,
+      options,
+      source,
+      span,
+      loadedSources ? { },
+    }:
+    let
+      resolved = data.resolve {
+        inherit loadedSources options report;
+        id = internal.safeString "<missing-source>" source;
+      };
+      located = resolveSpanLoaded resolved.loaded span;
+      raw = resolveSpan null span;
+    in
+    locationText options resolved.source (if located != null then located else raw) span;
+
   render =
     arguments:
     if arguments.options.mode == "narrated" then
@@ -308,6 +328,7 @@ in
 {
   inherit
     load
+    locationOf
     render
     renderMany
     resolveSpan

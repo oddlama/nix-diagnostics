@@ -172,10 +172,49 @@ let
           value:
           let
             direct = internal.safeString null value;
-            nested = if builtins.isAttrs value then internal.safeString null (value.message or null) else null;
-            message = if direct != null then direct else nested;
+            attrs = internal.safeAttrs { } value;
+            message = if direct != null then direct else internal.safeString null (attrs.message or null);
+            # A frame may carry its own source/span or borrow a label's, and
+            # either is worth showing even when the frame has no message.
+            label = internal.safeAttrs { } (attrs.label or { });
+            reference =
+              if direct != null then
+                null
+              else if attrs ? source then
+                {
+                  source = attrs.source;
+                  span = attrs.span or { };
+                }
+              else if attrs ? label && label ? source then
+                {
+                  inherit (label) source;
+                  span = label.span or { };
+                }
+              else
+                null;
+            location =
+              if reference == null then
+                null
+              else
+                sourceRenderer.locationOf {
+                  inherit
+                    loadedSources
+                    options
+                    report
+                    ;
+                  inherit (reference) source span;
+                };
+            described =
+              if message != null && location != null then
+                "${message} (${location})"
+              else if message != null then
+                message
+              else if location != null then
+                "at ${location}"
+              else
+                null;
           in
-          if message == null then [ ] else [ (renderText options "context" message) ]
+          if described == null then [ ] else [ (renderText options "context" described) ]
         ) boundedContexts.selected;
         boundedCauses = bound options.maxRelationsPerDiagnostic (diagnostic.causes or [ ]);
         remainingRelations = options.maxRelationsPerDiagnostic - builtins.length boundedCauses.selected;

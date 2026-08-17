@@ -1435,6 +1435,26 @@ let
     })
   ];
 
+  structuredContextRendered = d.render.default structuredContextReport;
+  locationOnlyContextReport = d.report.fromList [
+    (d.error {
+      code = "test.location-context";
+      message = "context without a message";
+      context = [
+        (d.context.make {
+          source = firstSource;
+          span = d.span.point {
+            line = 1;
+            column = 3;
+          };
+        })
+        "a plain string frame"
+        (d.context.make { operation = "opaque producer data"; })
+      ];
+    })
+  ];
+  locationOnlyContextRendered = d.render.default locationOnlyContextReport;
+
   malformedConstructorValues = [
     (d.error (_: true))
     (d.label.primary (_: true))
@@ -2118,6 +2138,15 @@ in
       &&
         (builtins.head (builtins.tail structuredContextReport.diagnostics."diagnostic-0".context))
         .label.source == secondSource.id;
+  }
+  {
+    name = "structured context frames render their source locations";
+    ok =
+      contains "= context: while reading the first definition (first.nix:1:1)" structuredContextRendered
+      && contains "= context: from a labeled context (second.nix:1:1)" structuredContextRendered
+      && contains "= context: at first.nix:1:3" locationOnlyContextRendered
+      && contains "= context: a plain string frame" locationOnlyContextRendered
+      && !contains "opaque producer data" locationOnlyContextRendered;
   }
   {
     name = "public constructors contain malformed outer values";
