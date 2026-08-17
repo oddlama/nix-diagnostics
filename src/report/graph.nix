@@ -201,19 +201,23 @@ let
         reference: !builtins.hasAttr reference.to report.sources
       ) sourceReferenceState.references;
       dangling = danglingDiagnostics ++ danglingSources;
-      neighbors =
-        id:
-        builtins.map (edge: edge.to) (
-          builtins.filter (
-            edge: edge.relation == "cause" && edge.from == id && builtins.hasAttr edge.to known
-          ) relationEdges
-        );
+      # Grouping once keeps cycle detection linear in the edge count; scanning
+      # the edge list per visited node made it quadratic.
+      causeAdjacency = builtins.groupBy (edge: edge.from) (
+        builtins.filter (edge: edge.relation == "cause" && builtins.hasAttr edge.to known) relationEdges
+      );
+      neighbors = id: builtins.map (edge: edge.to) (causeAdjacency.${id} or [ ]);
       walk =
         state: stack: id:
         let
           cycleStart = internal.indexOf id stack;
         in
-        if cycleStart != null then
+        # Once the depth budget is exhausted validation is already reported as
+        # incomplete, so descending again from every remaining root only repeats
+        # the same truncated traversal.
+        if state.depthLimitReached then
+          state
+        else if cycleStart != null then
           if builtins.length state.cycles >= graphLimits.maxIssues then
             state // { issueLimitReached = true; }
           else

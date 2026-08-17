@@ -21,37 +21,36 @@ let
         range = "–";
       };
 
+  # Walk the runs between tabs rather than every byte, so a line without tabs
+  # costs nothing and a line with them costs one step per tab.
   expandTabs =
     requestedWidth: value:
     let
+      segments = builtins.filter builtins.isString (builtins.split "\t" value);
+      count = builtins.length segments;
       width = internal.max 1 requestedWidth;
-      bytes = builtins.genList (index: builtins.substring index 1 value) (builtins.stringLength value);
       expanded =
         builtins.foldl'
           (
-            state: byte:
-            if byte == "\t" then
-              let
-                remainder = state.column - (state.column / width) * width;
-                count = width - remainder;
-              in
-              {
-                column = state.column + count;
-                text = state.text + internal.repeat count " ";
-              }
-            else
-              {
-                column = state.column + 1;
-                text = state.text + byte;
-              }
+            state: index:
+            let
+              segment = builtins.elemAt segments index;
+              column = state.column + builtins.stringLength segment;
+              remainder = column - (column / width) * width;
+              padding = if index == count - 1 then 0 else width - remainder;
+            in
+            {
+              column = column + padding;
+              text = state.text + segment + internal.repeat padding " ";
+            }
           )
           {
             column = 0;
             text = "";
           }
-          bytes;
+          (builtins.genList (index: index) count);
     in
-    expanded.text;
+    if count <= 1 then value else expanded.text;
 
   clipLine =
     maximum: focus: value:

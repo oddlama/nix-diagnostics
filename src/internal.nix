@@ -25,26 +25,17 @@ let
     in
     genList (index: elemAt values index) actual;
 
+  # Neither `length` nor `take` forces an element, so truncation is detected
+  # without evaluating anything the caller has not asked for.
   takeAtMost =
     count: values:
-    if count <= 0 then
-      {
-        values = [ ];
-        truncated = values != [ ];
-      }
-    else if values == [ ] then
-      {
-        values = [ ];
-        truncated = false;
-      }
-    else
-      let
-        rest = takeAtMost (count - 1) (builtins.tail values);
-      in
-      {
-        values = [ (builtins.head values) ] ++ rest.values;
-        inherit (rest) truncated;
-      };
+    let
+      limit = max 0 count;
+    in
+    {
+      values = take limit values;
+      truncated = length values > limit;
+    };
 
   drop =
     count: values:

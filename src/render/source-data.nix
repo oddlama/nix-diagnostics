@@ -121,40 +121,41 @@ let
     else
       "source unavailable; location only";
 
+  # Scan line starts until the offset falls inside one. Accumulating a table of
+  # every line first cost a list copy per line, on every span endpoint.
   byteLocation =
     rawLines: offset:
-    let
-      folded =
-        builtins.foldl'
-          (state: text: {
-            offset = state.offset + builtins.stringLength text + 1;
-            line = state.line + 1;
-            entries = state.entries ++ [
-              {
-                inherit (state) offset line;
-                length = builtins.stringLength text;
-              }
-            ];
-          })
-          {
-            offset = 0;
-            line = 1;
-            entries = [ ];
-          }
-          rawLines;
-      inherit (folded) entries;
-      matches = builtins.filter (
-        entry: offset >= entry.offset && offset <= entry.offset + entry.length
-      ) entries;
-      selected = if matches == [ ] then null else builtins.head matches;
-    in
-    if selected == null then
-      null
-    else
+    (builtins.foldl'
+      (
+        state: text:
+        if state.found != null then
+          state
+        else
+          let
+            size = builtins.stringLength text;
+          in
+          if offset <= state.offset + size then
+            state
+            // {
+              found = {
+                inherit (state) line;
+                column = offset - state.offset + 1;
+              };
+            }
+          else
+            {
+              offset = state.offset + size + 1;
+              line = state.line + 1;
+              found = null;
+            }
+      )
       {
-        inherit (selected) line;
-        column = offset - selected.offset + 1;
-      };
+        offset = 0;
+        line = 1;
+        found = null;
+      }
+      rawLines
+    ).found;
 
   positionInBounds =
     lines: position:
