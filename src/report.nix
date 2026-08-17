@@ -243,12 +243,25 @@ let
 
   combine =
     reports:
+    let
+      attempted = builtins.tryEval reports;
+      values =
+        if attempted.success && builtins.isList attempted.value then
+          attempted.value
+        else
+          [
+            (invalidWireReport {
+              message = "report combination requires a list of reports";
+              data.kind = "invalid-combination";
+            })
+          ];
+    in
     builtins.foldl' mergeOne {
       inherit format version;
       sources = { };
       diagnostics = { };
       roots = [ ];
-    } reports;
+    } values;
 
   validate = graphInspection;
 

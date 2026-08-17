@@ -20,7 +20,23 @@ let
 
   normalizeOptionalString = value: internal.safeString null value;
 
-  normalizeCode = value: internal.safeId "diagnostics::uncoded" value;
+  # A code is the machine-matchable identity of a diagnostic, so an oversized
+  # one is shortened rather than discarded. Clipping follows the same rule as
+  # every other bounded field: never split a UTF-8 sequence.
+  normalizeCode =
+    value:
+    let
+      safe = internal.safeString null value;
+      clipped = builtins.substring 0 256 safe;
+    in
+    if safe == null || safe == "" then
+      "diagnostics::uncoded"
+    else if builtins.stringLength safe <= 256 then
+      safe
+    else if internal.isPrintableAscii clipped then
+      clipped
+    else
+      "diagnostics::uncoded";
 
   normalize =
     value:

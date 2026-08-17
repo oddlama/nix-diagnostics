@@ -51,12 +51,12 @@ in
     charset = "ascii";
   };
 
+  # `snippets = false` is what suppresses source excerpts; the per-window line
+  # and underline caps have positive minimums and would only be clamped back up.
   compact = base // {
     mode = "compact";
     charset = "ascii";
     snippets = false;
     contextLines = 0;
-    maxSourceLines = 0;
-    maxUnderline = 0;
   };
 }

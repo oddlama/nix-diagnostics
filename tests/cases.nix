@@ -82,6 +82,13 @@ let
     })
   ];
 
+  adviceOnlyReport = d.report.fromList [
+    (d.advice {
+      code = "test.advice";
+      message = "for your information";
+    })
+  ];
+
   firstSource = d.source.inline {
     name = "first.nix";
     content = "first = bad;\n";
@@ -2304,6 +2311,42 @@ in
       && contains "= context: at first.nix:1:3" locationOnlyContextRendered
       && contains "= context: a plain string frame" locationOnlyContextRendered
       && !contains "opaque producer data" locationOnlyContextRendered;
+  }
+  {
+    name = "guard and combine contain malformed outer specifications";
+    ok =
+      contains "[diagnostics::invalid-report]" (d.render.compact (d.report.combine "not a list"))
+      # Malformed booleans fall back to their defaults instead of raising a type
+      # error, while a missing payload stays a caller mistake and a malformed
+      # report stays a diagnostic.
+      &&
+        (d.guard {
+          report = adviceOnlyReport;
+          emitWarnings = 0;
+          emitAdvice = "yes";
+          value = "payload";
+        }) == "payload"
+      && !(builtins.tryEval (d.guard { report = emptyReport; })).success
+      && !(builtins.tryEval (d.guard (_: true))).success
+      && !(builtins.tryEval (
+        d.guard {
+          report = (_: true);
+          value = "payload";
+        }
+      )).success;
+  }
+  {
+    name = "oversized diagnostic codes are shortened, not discarded";
+    ok =
+      (d.error {
+        code = builtins.concatStringsSep "" (builtins.genList (_: "c") 300);
+        message = "long code";
+      }).code == builtins.concatStringsSep "" (builtins.genList (_: "c") 256)
+      &&
+        (d.error {
+          code = builtins.concatStringsSep "" (builtins.genList (_: "é") 300);
+          message = "long non-ASCII code";
+        }).code == "diagnostics::uncoded";
   }
   {
     name = "public constructors contain malformed outer values";

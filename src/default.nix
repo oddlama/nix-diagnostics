@@ -31,7 +31,7 @@ let
       ;
   };
   render = import ./render { inherit internal report; };
-  guardModule = import ./guard.nix { inherit render report; };
+  guardModule = import ./guard.nix { inherit internal render report; };
 in
 {
   inherit
