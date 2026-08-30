@@ -237,12 +237,18 @@ protocol errors: unlike report combination, there is no enclosing scope which ca
 unambiguously rewrite references to one of the duplicate entries.
 
 Native constructors and foreign admission are separate boundaries. `report.make`
-and `report.fromList` construct reports from native diagnostic values.
-`report.fromValue` admits an already decoded protocol value, while
-`report.fromJSON` applies a document byte limit, decodes syntactically trusted
-JSON, and then uses the same admission path. Nix JSON parser failures are not
-reliably catchable, so `fromValue` remains the robust semantic boundary after an
-external or otherwise trusted decoder. `report.toJSON` serializes normalized reports. Malformed
+and `report.fromList` construct reports from native diagnostic values. Native
+normalization is deliberately permissive and lossy: malformed fields fall back to
+canonical placeholders or empty values so construction remains bounded and
+JSON-safe, but that repair does not synthesize a companion protocol diagnostic.
+Visible placeholders expose some repairs; an empty fallback may be
+indistinguishable from intentional empty input, so native laundering has no
+general in-band detection mechanism. `report.fromValue` admits an already decoded
+protocol value, while `report.fromJSON` applies a document byte limit, decodes
+syntactically trusted JSON, and then uses the same admission path. Nix JSON parser
+failures are not reliably catchable, so `fromValue` remains the robust semantic
+boundary after an external or otherwise trusted decoder. `report.toJSON`
+serializes normalized reports. Malformed
 foreign entries become explicit protocol diagnostics rather than trusted marker
 values. Unknown protocol fields are discarded; JSON-safe producer extensions
 survive only under namespaced `data`.
@@ -774,12 +780,15 @@ cascades while preserving blocked diagnostics and causal edges for inspection.
 - Expression and process tests for labels, multiple sources, causes, related
   errors, malformed spans, thrown output, and warnings.
 
-### D2: accumulating validation integration
+### D2: downstream accumulating-validation integration (implemented in Quiver)
 
-- Validation values carry lists/IDs of standalone diagnostics.
+- Quiver validation values carry lists/IDs of standalone diagnostics.
 - Applicative collection accumulates independent failures.
 - Blocked results retain cause IDs.
 - Primitive Quiver types use this path for admission errors.
+
+This is an integration slice in the consuming Quiver repository, not standalone
+runtime code or a dependency from `nix-diagnostics` back into Quiver.
 
 ### D3: advanced pure-Nix rendering (in progress)
 
@@ -800,9 +809,9 @@ cascades while preserving blocked diagnostics and causal edges for inspection.
 - Optional `rnix` source range enrichment.
 - Optional external color/syntax-highlight renderer if useful.
 
-D0 and D1 now precede the Quiver walking skeleton. D2 next exercises the renderer
-through real admission failures. D3 can evolve alongside Quiver;
-readable direct Nix errors do not wait for optional process tooling.
+D0 and D1 precede the Quiver walking skeleton. D2 is implemented downstream in
+Quiver while this repository remains Quiver-unaware. D3 can evolve alongside
+Quiver; readable direct Nix errors do not wait for optional process tooling.
 
 ## 10. Remaining questions
 

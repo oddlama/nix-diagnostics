@@ -407,9 +407,12 @@ an implementation detail rather than a supported surface.
 Normalized reports use the format name `nix-diagnostics`, currently at protocol
 version `1`. Public constructors contain malformed outer values and return
 normalized fallback records; reports and extension data are JSON-safe by
-construction. More formal
-API documentation is intentionally postponed until the project has settled on a
-shared documentation approach with Quiver.
+construction. This native repair is intentionally lossy and does not add a
+companion protocol diagnostic for every replaced or discarded field. Decoded
+foreign reports should use `report.fromValue`, whose admission boundary can report
+malformed entries explicitly. More formal API documentation is intentionally
+postponed until the project has settled on a shared documentation approach with
+Quiver.
 
 ## Credits
 
