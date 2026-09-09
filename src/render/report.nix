@@ -85,10 +85,9 @@ let
 
   custom = options: value: renderWith profiles.default options value;
 
-  forThrowWith =
-    overrides: value:
+  forThrowOf =
+    overrides: normalized:
     let
-      normalized = reportLib.normalize value;
       matching = reportLib.rootIdsBySeverityOf "error" normalized;
       # Rendering a report which carries no error must still describe it rather
       # than return an empty string. Unknown selection also falls back to roots.
@@ -103,16 +102,16 @@ let
       }
     ) normalized;
 
+  forThrowWith = overrides: value: forThrowOf overrides (reportLib.normalize value);
   forThrow = forThrowWith { };
 
-  forWarningWith =
+  forWarningOf =
     overrides:
     {
       includeAdvice ? false,
     }:
-    value:
+    normalized:
     let
-      normalized = reportLib.normalize value;
       warningRoots = reportLib.rootIdsBySeverityOf "warning" normalized;
       adviceRoots = if includeAdvice then reportLib.rootIdsBySeverityOf "advice" normalized else [ ];
       matching =
@@ -131,6 +130,9 @@ let
       }
     ) normalized;
 
+  forWarningWith =
+    overrides: options: value:
+    forWarningOf overrides options (reportLib.normalize value);
   forWarning = forWarningWith { };
 
   emergency =
@@ -183,6 +185,10 @@ let
 
   safeDefault = safe default;
   safeThrowWith = overrides: safe (forThrowWith overrides);
+  # Sealed guard adapters preserve native admission on the normal render path.
+  # They still use the source-free emergency fallback on renderer failure.
+  safeThrowOf = overrides: safe (forThrowOf overrides);
+  safeWarningOf = overrides: options: safe (forWarningOf overrides options);
   safeThrow = safeThrowWith { };
   safeWarningWith =
     overrides: options: value:
@@ -209,6 +215,8 @@ in
     safeDefault
     safeThrow
     safeThrowWith
+    safeThrowOf
+    safeWarningOf
     safeWarning
     safeWarningWith
     ;

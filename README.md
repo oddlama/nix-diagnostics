@@ -420,7 +420,9 @@ Names ending in `Of` (`report.severityIdsOf`, `report.rootIdsBySeverityOf`,
 already-normalized report and skip re-admitting it (`guardOf` takes the same
 specification as `guard`, with an already-normalized `report`). These are for
 trusted native producers using the constructors, not decoded foreign data;
-`guardOf` still unconditionally checks graph validation and severity. Prefer the
+`guardOf` still unconditionally checks graph validation and severity, and its
+normal rendering path retains that native admission boundary rather than
+silently replacing the report with a foreign-admission limit error. Prefer the
 plain names, which accept any report value. Everything else reachable from
 these namespaces — wire helpers, renderer profiles, the emergency renderer — is
 an implementation detail rather than a supported surface.

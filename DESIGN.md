@@ -624,6 +624,8 @@ incomplete: unvisited nodes are not proven unreachable. Renderers may fall back
 to all roots when severity-based root selection is unknown; selection is
 presentation, never authorization. Native `validateOf` and `guardOf` skip only
 re-admission of already-normalized constructor output, never graph validation.
+The guard's normal renderer path uses that same admitted report; it must not
+replace valid native output with a foreign-admission limit error while warning.
 
 Reachability processes FIFO batches in bounded call-depth chunks. These preserve
 breadth-first order and the same diagnostic/edge/step allowances while avoiding

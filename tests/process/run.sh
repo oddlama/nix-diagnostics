@@ -99,4 +99,12 @@ for case_name in graph-incomplete guard-known-error; do
 done
 expect_in "[process.must-block] known error after wide warnings" "$tmp/guard-known-error.stderr"
 
+nix_eval guard-native-admission >"$tmp/guard-native-admission.stdout" 2>"$tmp/guard-native-admission.stderr"
+expect_in "42" "$tmp/guard-native-admission.stdout"
+expect_warning "[process.native-report] native constructors retain their admission boundary" "$tmp/guard-native-admission.stderr"
+if grep -Fq 'diagnostics::report-limit' "$tmp/guard-native-admission.stderr"; then
+  echo "guard rendering re-admitted native output as foreign input" >&2
+  exit 1
+fi
+
 printf 'ok\n'

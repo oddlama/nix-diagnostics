@@ -29,10 +29,10 @@ let
           else
             ""
         )
-        + render.safeThrowWith renderOptions normalized
+        + render.safeThrowOf renderOptions normalized
       )
     else if emitWarnings && warningIds != [ ] then
-      builtins.warn (render.safeWarningWith renderOptions {
+      builtins.warn (render.safeWarningOf renderOptions {
         includeAdvice = emitAdvice;
       } normalized) value
     else
