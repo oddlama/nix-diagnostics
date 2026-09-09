@@ -86,4 +86,17 @@ if grep -Fq -- "broken = 123;" "$tmp/foreign-source.stderr"; then
   exit 1
 fi
 
+for case_name in graph-incomplete guard-known-error; do
+  if nix_eval "$case_name" >"$tmp/$case_name.stdout" 2>"$tmp/$case_name.stderr"; then
+    echo "$case_name unexpectedly authorized a value" >&2
+    exit 1
+  fi
+  expect_in "[diagnostics::graph-incomplete] cannot authorize a value" "$tmp/$case_name.stderr"
+  if grep -Fq 'GUARD_FORCED_PAYLOAD' "$tmp/$case_name.stderr"; then
+    echo "$case_name forced the guarded payload" >&2
+    exit 1
+  fi
+done
+expect_in "[process.must-block] known error after wide warnings" "$tmp/guard-known-error.stderr"
+
 printf 'ok\n'

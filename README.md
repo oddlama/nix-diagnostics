@@ -208,8 +208,10 @@ d.guard {
 ```
 
 If the report contains errors, forcing the guarded value throws one rendered
-report. Otherwise warnings are emitted with `builtins.warn` and the original
-value is returned without forcing unrelated fields. Advice is retained but not
+report. Incomplete graph validation also rejects the value, without claiming a
+configuration error. Only after successful graph validation and a complete
+error-free severity check are warnings emitted with `builtins.warn` and the
+original value returned without forcing unrelated fields. Advice is retained but not
 emitted by default:
 
 ```nix
@@ -232,8 +234,10 @@ protocol diagnostic rather than silently disappearing.
 Only diagnostics reachable from `report.roots` through cause or related edges are
 active; unreachable registry entries neither block nor render. A graph too large
 or too deep to traverse within the exported `report.graphLimits` reports
-`diagnostics::graph-limit` as a warning, so validation being incomplete never
-turns an otherwise clean report into a thrown error.
+`diagnostics::graph-limit` as a warning. It does not turn unknown validity into a
+known error, but `guard` rejects the value with `diagnostics::graph-incomplete`:
+unknown validation is not permission to expose output. Diagnostic codes alone
+never grant or withhold guard authority.
 
 `guard` is not an exception catcher for its payload. If otherwise unstructured
 code throws after a clean report, its native Nix error remains visible.
@@ -288,8 +292,22 @@ inspection = d.report.validate report;
 # inspection.dangling
 # inspection.cycleWitnesses
 # inspection.issues
-# inspection.unreachable
+# inspection.unreachable  # null if reachability was truncated
+# inspection.truncated
 ```
+
+`hasErrors` and `hasWarnings` return `true` for a known active match, `false`
+only after complete reachability proves absence, and `null` otherwise. Direct
+root severities remain known even when the edge budget is exhausted.
+`severityIds` returns `{ error, warning, advice, complete }`; its lists retain
+known active IDs and are lower bounds when `complete = false`. Exact-list
+queries (`errors`, `warnings`, `advice`, `reachableIds`, `rootIdsBySeverity`)
+return `null` when their answer cannot be completed, never a misleading partial
+list. A complete severity query does not replace closed graph validation: a
+report with no errors can still have an uninspected causal cycle.
+
+This deliberately changes the former fail-open behavior and the exhausted-query
+return types. Callers must handle uncertainty rather than coerce it to success.
 
 `d.report.withValidation report` returns the report with those protocol issues
 added as ordinary root diagnostics. Foreign admission uses generous ceilings
@@ -398,9 +416,12 @@ The current public surface is grouped into a few small namespaces:
 - `guard`, with optional `renderOptions`
 
 Names ending in `Of` (`report.severityIdsOf`, `report.rootIdsBySeverityOf`,
-`report.withValidationOf`) take an already-normalized report and skip
-re-admitting it. They exist so `guard` and the renderers normalize once; prefer
-the plain names, which accept any report value. Everything else reachable from
+`report.validateOf`, `report.withValidationOf`, `guardOf`) take an
+already-normalized report and skip re-admitting it (`guardOf` takes the same
+specification as `guard`, with an already-normalized `report`). These are for
+trusted native producers using the constructors, not decoded foreign data;
+`guardOf` still unconditionally checks graph validation and severity. Prefer the
+plain names, which accept any report value. Everything else reachable from
 these namespaces — wire helpers, renderer profiles, the emergency renderer — is
 an implementation detail rather than a supported surface.
 
@@ -442,8 +463,9 @@ sensitive-source redaction. Each process case has a 30-second timeout when GNU
 ```
 
 Both runners are deliberately flake-free: they need no inputs, always see the
-working tree rather than the last commit, and run on every supported release.
-For the machine-readable per-case report:
+working tree rather than the last commit, and run on every supported upstream
+Nix release. Lix runs the process suite natively; the pipe-syntax expression
+suite uses upstream Nix as described below. For the machine-readable per-case report:
 
 ```sh
 nix eval --impure --json --expr 'import ./tests { diagnostics = import ./src; }'

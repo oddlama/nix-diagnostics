@@ -46,7 +46,7 @@ in
     ;
 
   inherit (diagnostic) advice error warning;
-  inherit (guardModule) guard;
+  inherit (guardModule) guard guardOf;
 
   schema = {
     inherit (report) format version;

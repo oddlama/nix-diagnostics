@@ -1,6 +1,8 @@
 { diagnostics }:
 let
-  cases = import ./cases.nix { inherit diagnostics; };
+  cases =
+    (import ./cases.nix { inherit diagnostics; })
+    ++ (import ./graph-limits.nix { inherit diagnostics; });
 
   normalize = test: {
     inherit (test) name ok;

@@ -91,8 +91,8 @@ let
       normalized = reportLib.normalize value;
       matching = reportLib.rootIdsBySeverityOf "error" normalized;
       # Rendering a report which carries no error must still describe it rather
-      # than return an empty string.
-      roots = if matching != [ ] then matching else normalized.roots;
+      # than return an empty string. Unknown selection also falls back to roots.
+      roots = if matching != null && matching != [ ] then matching else normalized.roots;
       requested = if builtins.isAttrs overrides then overrides else { };
     in
     renderNormalized profiles.default (
@@ -113,10 +113,13 @@ let
     value:
     let
       normalized = reportLib.normalize value;
-      matching = internal.unique (
-        reportLib.rootIdsBySeverityOf "warning" normalized
-        ++ (if includeAdvice then reportLib.rootIdsBySeverityOf "advice" normalized else [ ])
-      );
+      warningRoots = reportLib.rootIdsBySeverityOf "warning" normalized;
+      adviceRoots = if includeAdvice then reportLib.rootIdsBySeverityOf "advice" normalized else [ ];
+      matching =
+        if warningRoots == null || adviceRoots == null then
+          normalized.roots
+        else
+          internal.unique (warningRoots ++ adviceRoots);
       roots = if matching != [ ] then matching else normalized.roots;
       requested = if builtins.isAttrs overrides then overrides else { };
     in

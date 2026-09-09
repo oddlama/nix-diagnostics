@@ -17,11 +17,13 @@ for user-facing behavior before changing public data shapes or rendering policy.
   layouts, ANSI styling, suggestion previews, and report traversal.
 - `src/internal.nix` and `src/internal/` contain sealed implementation helpers;
   they are not a public extension surface.
-- `tests/cases.nix` is the pipe-syntax expression suite.
+- `tests/cases.nix` is the pipe-syntax expression suite; `tests/graph-limits.nix`
+  covers bounded severity, validation, and guard authorization.
 - `tests/process/` verifies real evaluator stderr, warnings, throws, exit status,
   and source authority without pipe syntax.
-- `tests/run.sh` and `tests/process/run.sh` are the flake-free suite runners; they
-  work on every supported evaluator and see the working tree.
+- `tests/run.sh` and `tests/process/run.sh` are the flake-free suite runners and
+  see the working tree. The expression suite requires upstream Nix's pipe syntax;
+  the process suite runs on every supported evaluator, including Lix.
 - `tests/flake.nix` is dependency-isolated tooling, selected as `path:./tests`. It
   pins nixpkgs and locates the repository through `NIX_DIAGNOSTICS_ROOT`, never
   through `../`, so it stays addressable without a `dir` flake parameter.
@@ -69,8 +71,9 @@ for user-facing behavior before changing public data shapes or rendering policy.
 - Keep admission, graph, renderer-output, and source-authority limits conceptually
   separate. Truncation and omissions must be explicit. Renderer budgets are
   exact: reserve space for omission markers rather than appending past a limit.
-  Graph traversal budgets mean validation is incomplete, so they warn rather
-  than block.
+  Graph traversal budgets mean validation is incomplete, not invalid: the
+  finding stays a warning, but guards must reject unknown validation. Bounded
+  prefixes never prove absence of errors or unreachability.
 - Charset-dependent characters belong in `text.characters`, never inline; the
   ASCII profiles are asserted to be printable ASCII in full.
 - Public functions normalize whatever they are given. The `*Of` variants take an

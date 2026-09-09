@@ -4,11 +4,13 @@
   report,
 }:
 let
-  guard =
+  guardOf =
     specification:
     let
       attrs = internal.safeAttrs { } specification;
-      normalized = report.withValidationOf (report.normalize (attrs.report or null));
+      original = attrs.report;
+      inspection = report.validateOf original;
+      normalized = report.withValidationOf original;
       severities = report.severityIdsOf normalized;
       errors = severities.error;
       emitWarnings = internal.safeBool true (attrs.emitWarnings or true);
@@ -19,15 +21,29 @@ let
       # nothing to guard is a caller mistake with no useful fallback.
       value = attrs.value or (throw "nix-diagnostics: guard requires a `value` attribute to guard");
     in
-    if errors != [ ] then
-      throw (render.safeThrowWith renderOptions normalized)
+    if inspection.truncated || errors != [ ] then
+      throw (
+        (
+          if inspection.truncated then
+            "[diagnostics::graph-incomplete] cannot authorize a value: graph validation is incomplete\n"
+          else
+            ""
+        )
+        + render.safeThrowWith renderOptions normalized
+      )
     else if emitWarnings && warningIds != [ ] then
       builtins.warn (render.safeWarningWith renderOptions {
         includeAdvice = emitAdvice;
       } normalized) value
     else
       value;
+  guard =
+    specification:
+    let
+      attrs = internal.safeAttrs { } specification;
+    in
+    guardOf (attrs // { report = report.normalize (attrs.report or null); });
 in
 {
-  inherit guard;
+  inherit guard guardOf;
 }

@@ -506,7 +506,10 @@ diagnostics.guard {
 It inspects only normalized diagnostic severities and causal roots:
 
 - If errors exist, it throws one multi-line rendered report.
-- Otherwise it emits accumulated warnings through `builtins.warn` and returns the
+- If graph validation is incomplete, it rejects authorization with a rendered
+  report, without converting unknown validity into a configuration error.
+- Only after complete graph validation and a complete error-free severity check
+  does it emit accumulated warnings through `builtins.warn` and return the
   still-lazy value.
 - Advice is retained in the report and may be emitted with warnings according to
   explicit render policy.
@@ -607,7 +610,24 @@ limits cover active diagnostics, edges, causal depth, and findings. Reaching a
 limit stops the traversal and reports `diagnostics::graph-limit` instead of
 allowing validation itself to exhaust the evaluator. That issue is a warning:
 an exhausted budget means validation is incomplete, not that the report is
-invalid, so a report carrying no errors of its own still passes a guard.
+invalid. A guard nevertheless rejects incomplete validation: uncertainty cannot
+authorize output. The former policy allowing such guards to pass was unsound.
+
+Severity queries must preserve direct-root knowledge independently of the edge
+budget. `severityIds` / `severityIdsOf` return known active `error`, `warning`,
+and `advice` ID lists plus `complete`; incomplete lists are explicit lower
+bounds. `hasErrors` / `hasWarnings` return true for a known match, false only
+for proven absence, otherwise null. Exact-list queries (`errors`, `warnings`,
+`advice`, `reachableIds`, and `rootIdsBySeverity`) return null on an undecidable
+answer. Validation's `unreachable` is likewise null when reachability is
+incomplete: unvisited nodes are not proven unreachable. Renderers may fall back
+to all roots when severity-based root selection is unknown; selection is
+presentation, never authorization. Native `validateOf` and `guardOf` skip only
+re-admission of already-normalized constructor output, never graph validation.
+
+Reachability processes FIFO batches in bounded call-depth chunks. These preserve
+breadth-first order and the same diagnostic/edge/step allowances while avoiding
+native stack overflow and repeated copying of a wide pending-edge list.
 
 The three limit families protect different boundaries. Generous admission limits
 stop mechanically generated or decoded pathological structures before deep

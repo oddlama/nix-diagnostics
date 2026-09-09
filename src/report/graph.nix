@@ -66,56 +66,88 @@ let
     known: roots:
     let
       maxSteps = graphLimits.maxDiagnostics + graphLimits.maxEdges;
+      # Bound native call depth independently of the semantic step allowance.
+      # Repeated edges can consume many steps without discovering another node.
+      chunkSize = 128;
+      # FIFO batches retain breadth-first order without copying a wide pending
+      # edge list for every repeated reference. Each batch is indexed in place.
       walk =
-        state:
-        if state.pending == [ ] then
+        until: state:
+        if state.batch >= builtins.length state.batches then
           state
-        else if
-          state.steps >= maxSteps
-          || builtins.length state.values >= graphLimits.maxDiagnostics
-          || state.edgeCount >= graphLimits.maxEdges
-        then
-          state // { truncated = true; }
         else
           let
-            id = builtins.head state.pending;
-            remaining = builtins.tail state.pending;
+            pending = builtins.elemAt state.batches state.batch;
           in
-          if builtins.hasAttr id state.seen || !builtins.hasAttr id known then
-            walk (
+          if state.offset >= builtins.length pending then
+            walk until (
               state
               // {
-                pending = remaining;
-                steps = state.steps + 1;
+                batch = state.batch + 1;
+                offset = 0;
               }
             )
+          else if
+            state.steps >= maxSteps
+            || builtins.length state.values >= graphLimits.maxDiagnostics
+            || state.edgeCount >= graphLimits.maxEdges
+          then
+            state // { truncated = true; }
+          else if state.steps >= until then
+            state
           else
             let
-              references = relationsOf known id;
-              remainingEdges = graphLimits.maxEdges - state.edgeCount;
-              selectedReferences = internal.take remainingEdges references;
-            in
-            walk {
-              pending = remaining ++ selectedReferences;
-              seen = state.seen // {
-                "${id}" = true;
+              id = builtins.elemAt pending state.offset;
+              advanced = state // {
+                offset = state.offset + 1;
+                steps = state.steps + 1;
               };
-              values = state.values ++ [ id ];
-              steps = state.steps + 1;
-              edgeCount = state.edgeCount + builtins.length selectedReferences;
-              truncated = state.truncated || builtins.length selectedReferences < builtins.length references;
-            };
+            in
+            if builtins.hasAttr id state.seen || !builtins.hasAttr id known then
+              walk until advanced
+            else
+              let
+                references = relationsOf known id;
+                remainingEdges = graphLimits.maxEdges - state.edgeCount;
+                selectedReferences = internal.take remainingEdges references;
+              in
+              walk until (
+                advanced
+                // {
+                  batches = state.batches ++ (if selectedReferences == [ ] then [ ] else [ selectedReferences ]);
+                  seen = state.seen // {
+                    "${id}" = true;
+                  };
+                  values = state.values ++ [ id ];
+                  edgeCount = state.edgeCount + builtins.length selectedReferences;
+                  truncated = state.truncated || builtins.length selectedReferences < builtins.length references;
+                }
+              );
+      rootIds = internal.idsOnly roots;
+      initial = {
+        batches = if rootIds == [ ] then [ ] else [ rootIds ];
+        batch = 0;
+        offset = 0;
+        seen = { };
+        values = [ ];
+        steps = 0;
+        edgeCount = 0;
+        truncated = false;
+      };
     in
-    walk {
-      pending = internal.idsOnly roots;
-      seen = { };
-      values = [ ];
-      steps = 0;
-      edgeCount = 0;
-      truncated = false;
-    };
+    if rootIds == [ ] then
+      initial
+    else
+      builtins.foldl' (state: chunk: walk (chunk * chunkSize) state) initial (
+        builtins.genList (index: index + 1) (builtins.div (maxSteps + chunkSize - 1) chunkSize)
+      );
 
-  reachableIdsIn = report: (reachableFrom report.diagnostics report.roots).values;
+  reachableIdsIn =
+    report:
+    let
+      reached = reachableFrom report.diagnostics report.roots;
+    in
+    if reached.truncated then null else reached.values;
 
   reachableIds = reportValue: reachableIdsIn (normalize reportValue);
 
@@ -247,7 +279,12 @@ let
         depthLimitReached = false;
         issueLimitReached = false;
       } active;
-      unreachable = builtins.filter (id: !builtins.hasAttr id reachable.seen) (builtins.attrNames known);
+      # Absence from a bounded prefix proves nothing about reachability.
+      unreachable =
+        if reachable.truncated then
+          null
+        else
+          builtins.filter (id: !builtins.hasAttr id reachable.seen) (builtins.attrNames known);
       issueForDangling =
         edge:
         let
@@ -302,9 +339,9 @@ let
           };
           id = "protocol-${fingerprint "graph-limit" "validation" data}";
         in
-        # Reaching a traversal budget means validation is incomplete, not that
-        # the report is invalid. Blocking here would turn an otherwise clean
-        # report into a thrown error purely because its graph is large.
+        # Exhaustion is unknown validation, not a configuration error. Keep the
+        # issue a warning, but a closed guard must withhold authorization until
+        # validation completes; a partial traversal is never a negative proof.
         diagnostic.identify id (
           diagnostic.warning {
             code = "diagnostics::graph-limit";

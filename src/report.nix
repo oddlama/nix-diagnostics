@@ -218,7 +218,6 @@ let
     inspectNormalized
     reachableFrom
     reachableIds
-    reachableIdsIn
     ;
 
   validationReport = report: fromList (graphInspection report).issues;
@@ -273,6 +272,7 @@ let
     builtins.foldl' mergeOne emptyReport values;
 
   validate = graphInspection;
+  validateOf = inspectNormalized;
 
   withValidationOf =
     normalized:
@@ -300,10 +300,18 @@ let
   severityIdsOf =
     normalized:
     let
-      reachable = reachableIdsIn normalized;
-      bySeverity = severity: builtins.filter (hasSeverity severity normalized.diagnostics) reachable;
+      reached = reachableFrom normalized.diagnostics normalized.roots;
+      # A relation budget cannot erase direct-root knowledge. Only headers of
+      # these already admitted nodes are inspected; no payload/source is read.
+      known =
+        reached.values
+        ++ builtins.filter (
+          id: !builtins.hasAttr id reached.seen && builtins.hasAttr id normalized.diagnostics
+        ) normalized.roots;
+      bySeverity = severity: builtins.filter (hasSeverity severity normalized.diagnostics) known;
     in
     {
+      complete = !reached.truncated;
       error = bySeverity "error";
       warning = bySeverity "warning";
       advice = bySeverity "advice";
@@ -311,23 +319,44 @@ let
 
   severityIds = report: severityIdsOf (normalize report);
 
-  idsBySeverity = severity: report: (severityIds report).${severity};
+  idsBySeverity =
+    severity: report:
+    let
+      result = severityIds report;
+    in
+    if result.complete then result.${severity} else null;
 
-  # Roots whose own diagnostic or reachable subgraph carries the severity. An
-  # empty result means the report has none, so callers which must still show
-  # something decide their own fallback rather than receiving a wrong answer.
+  # Exact root selection is unknown if any root's severity cannot be decided.
+  # Renderers may then conservatively render all roots, never infer absence.
   rootIdsBySeverityOf =
     severity: normalized:
-    builtins.filter (
-      root:
-      builtins.hasAttr root normalized.diagnostics
-      && (
-        hasSeverity severity normalized.diagnostics root
-        ||
-          builtins.any (hasSeverity severity normalized.diagnostics)
-            (reachableFrom normalized.diagnostics [ root ]).values
-      )
-    ) (internal.idsOnly normalized.roots);
+    let
+      results = builtins.map (
+        root:
+        let
+          reached = reachableFrom normalized.diagnostics [ root ];
+        in
+        {
+          inherit root;
+          matches =
+            if !builtins.hasAttr root normalized.diagnostics then
+              false
+            else if
+              hasSeverity severity normalized.diagnostics root
+              || builtins.any (hasSeverity severity normalized.diagnostics) reached.values
+            then
+              true
+            else if reached.truncated then
+              null
+            else
+              false;
+        }
+      ) (internal.idsOnly normalized.roots);
+    in
+    if builtins.any (result: result.matches == null) results then
+      null
+    else
+      builtins.map (result: result.root) (builtins.filter (result: result.matches) results);
 
   rootIdsBySeverity = severity: report: rootIdsBySeverityOf severity (normalize report);
 
@@ -335,8 +364,20 @@ let
   warnings = idsBySeverity "warning";
   advice = idsBySeverity "advice";
 
-  hasErrors = report: errors report != [ ];
-  hasWarnings = report: warnings report != [ ];
+  hasSeverityIn =
+    severity: report:
+    let
+      result = severityIds report;
+    in
+    if result.${severity} != [ ] then
+      true
+    else if result.complete then
+      false
+    else
+      null;
+
+  hasErrors = hasSeverityIn "error";
+  hasWarnings = hasSeverityIn "warning";
 
   withRoots =
     roots: report:
@@ -382,6 +423,7 @@ in
     toJSON
     withValidationOf
     validate
+    validateOf
     validationReport
     version
     warnings

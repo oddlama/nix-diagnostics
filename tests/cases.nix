@@ -2060,14 +2060,14 @@ in
       && builtins.any (issue: issue.code == "diagnostics::graph-limit") deepGraphInspection.issues;
   }
   {
-    name = "incomplete graph validation warns instead of blocking a clean report";
+    name = "incomplete graph validation warns but cannot authorize a clean report";
     ok =
       builtins.all (
         issue: issue.code != "diagnostics::graph-limit" || issue.severity == "warning"
       ) deepGraphInspection.issues
       && d.report.errors deepWarningGraphReport == [ ]
-      && deepWarningGuarded.success
-      && deepWarningGuarded.value == "payload";
+      && d.report.hasErrors deepWarningGraphReport == false
+      && !deepWarningGuarded.success;
   }
   {
     name = "renderer reports omitted diagnostics when limited";
