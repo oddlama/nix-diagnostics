@@ -1,5 +1,3 @@
-<img src="https://github.com/user-attachments/assets/3d002d70-0b5e-4032-bd5e-f402d8c41134" alt="Rendered showcase with an ambiguous provider error and a deprecation warning" width="100%" />
-
 [Installation](#-installation) \| [Usage](#-usage) \| [API overview](#-api-overview)
 
 # 🩺 nix-diagnostics
@@ -16,6 +14,8 @@ straight from Nix, and tools can read the same report as JSON.
 - 🧺 **Accumulated errors and warnings** behind a lazy guard that reports them all at once
 - 🔒 **Location-only sources** for sensitive files, without content or hashes in the report
 - ❄️ **No dependencies** besides Nix builtins
+
+<img src="https://github.com/user-attachments/assets/3d002d70-0b5e-4032-bd5e-f402d8c41134" alt="Rendered showcase with an ambiguous provider error and a deprecation warning" width="100%" />
 
 The screenshot above is part of the showcase. To see all of it in your own
 terminal (at least 120 columns wide), run:
@@ -443,8 +443,9 @@ building such a great thing to learn from.
 
 ## 🤖 LLM-ware
 
-This is LLM-ware: the design is mine, but the implementation was written by an
-LLM (Claude).
+As you may have noticed, nix-diagnostics is LLM-ware. I designed it, but the
+implementation was largely written by an LLM. I have manually reviewed the code
+and testet it, but at the end of the day most of it is not written by a human.
 
 ## 📜 License
 
