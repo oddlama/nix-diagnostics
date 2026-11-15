@@ -107,4 +107,27 @@ if grep -Fq 'diagnostics::report-limit' "$tmp/guard-native-admission.stderr"; th
   exit 1
 fi
 
+# A declared path may name something `builtins.readFile` cannot read. Only a
+# process can observe that, because the evaluator error is not catchable.
+mkdir -p "$tmp/sources/directory"
+ln -s directory "$tmp/sources/directory-link"
+printf 'value = 1;\n' >"$tmp/sources/regular.nix"
+ln -s regular.nix "$tmp/sources/regular-link.nix"
+export NIX_DIAGNOSTICS_TEST_SOURCES="$tmp/sources"
+if nix_eval unreadable-source >"$tmp/unreadable-source.stdout" 2>"$tmp/unreadable-source.stderr"; then
+  echo "unreadable source error case unexpectedly succeeded" >&2
+  exit 1
+fi
+for code_name in directory directory-link; do
+  expect_in "[process.unreadable-source.$code_name]" "$tmp/unreadable-source.stderr"
+done
+expect_in "source unavailable; location only" "$tmp/unreadable-source.stderr"
+expect_in "[process.unreadable-source.regular-link.nix]" "$tmp/unreadable-source.stderr"
+expect_in "value = 1;" "$tmp/unreadable-source.stderr"
+if grep -Fq -- "Is a directory" "$tmp/unreadable-source.stderr"; then
+  echo "a declared directory aborted source loading" >&2
+  sed 's/^/| /' "$tmp/unreadable-source.stderr" >&2
+  exit 1
+fi
+
 printf 'ok\n'

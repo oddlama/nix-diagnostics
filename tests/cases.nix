@@ -279,6 +279,7 @@ let
     ];
   relativePathRendered = d.render.files (unusablePathReport "relative/unusable.nix");
   emptyPathRendered = d.render.files (unusablePathReport "");
+  directoryPathRendered = d.render.files (unusablePathReport (toString ./fixtures));
   defaultPathRendered = d.render.files (
     d.report.fromList [
       (
@@ -1710,6 +1711,12 @@ in
       && contains "unusable.nix:1:1" emptyPathRendered
       && contains "source unavailable; location only" emptyPathRendered
       && contains "source unavailable; location only" defaultPathRendered;
+  }
+  {
+    name = "a declared directory degrades instead of aborting rendering";
+    ok =
+      contains "unusable.nix:1:1" directoryPathRendered
+      && contains "source unavailable; location only" directoryPathRendered;
   }
   {
     name = "out-of-bounds spans are explained without masking diagnostics";

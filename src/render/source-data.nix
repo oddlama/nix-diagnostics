@@ -12,9 +12,22 @@ let
       # relative or empty string, so the shape is checked structurally first;
       # the caught boundary then covers whatever else a probe may raise.
       absolutePath = path != null && builtins.substring 0 1 path == "/";
+      # `builtins.readFile` raises an uncatchable error on anything which has
+      # no file content, so an existing path is read only as a regular file. A
+      # directory, a device or a socket is unavailable, and so is a symlink to
+      # a directory, which is what a trailing slash tests. A symlink whose
+      # target is gone cannot be told from one to a regular file and still
+      # aborts the read.
+      regularFile =
+        let
+          type = builtins.readFileType path;
+        in
+        type == "regular" || (type == "symlink" && !(builtins.pathExists (path + "/")));
       readable =
         let
-          probe = builtins.tryEval (absolutePath && fileLoadingAllowed && builtins.pathExists path);
+          probe = builtins.tryEval (
+            absolutePath && fileLoadingAllowed && builtins.pathExists path && regularFile
+          );
         in
         probe.success && probe.value;
       attempted =

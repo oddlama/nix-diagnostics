@@ -685,7 +685,9 @@ label rendering, merged layouts, and suggestion edit previews alike — goes
 through one resolution helper, so no renderer can load content the policy
 withholds. A declared path is foreign data and may not be a usable absolute
 path, so its shape is checked before it is probed; `builtins.pathExists` raises
-an error `tryEval` cannot catch on a relative or empty string. The default renderer and guard admit only
+an error `tryEval` cannot catch on a relative or empty string. `builtins.readFile`
+raises one on a directory, so an existing path is read only as a regular file or
+a symlink to one. The default renderer and guard admit only
 embedded content. Reading a declared file origin is an explicit authority granted
 by a trusted caller through renderer or guard options; a wire report can never
 grant that authority to itself. A declared source hash is a lowercase SHA-256

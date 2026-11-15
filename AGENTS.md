@@ -67,7 +67,8 @@ for user-facing behavior before changing public data shapes or rendering policy.
   value".
 - Resolve sources through `data.resolve` so snippet policy is checked wherever
   content is loaded. A declared path's shape must be validated before probing it;
-  `builtins.pathExists` raises errors `tryEval` cannot catch.
+  `builtins.pathExists` raises errors `tryEval` cannot catch. Its file type must
+  be checked before reading it; `builtins.readFile` raises one on a directory.
 - Keep admission, graph, renderer-output, and source-authority limits conceptually
   separate. Truncation and omissions must be explicit. Renderer budgets are
   exact: reserve space for omission markers rather than appending past a limit.
