@@ -445,7 +445,7 @@ building such a great thing to learn from.
 
 As you may have noticed, nix-diagnostics is LLM-ware. I designed it, but the
 implementation was largely written by an LLM. I have manually reviewed the code
-and testet it, but at the end of the day most of it is not written by a human.
+and tested it, but at the end of the day most of it is not written by a human.
 
 ## 📜 License
 
